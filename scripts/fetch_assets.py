@@ -1,0 +1,74 @@
+"""Download the CC0 assets used by the renders from Poly Haven (polyhaven.com, all CC0).
+
+    python scripts/fetch_assets.py
+
+Files land in assets/{hdri,textures,models}/ (git-ignored; re-run to restore them).
+"""
+
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+API = "https://api.polyhaven.com/files/"
+
+HDRIS = {"sunny_vondelpark": "4k", "spruit_sunrise": "4k", "studio_small_03": "2k",
+         "photo_studio_loft_hall": "2k"}
+TEXTURES = {"wood_planks_grey": "2k", "rough_linen": "2k", "wood_floor_deck": "2k",
+            "concrete_floor_02": "2k"}
+TEXTURE_MAPS = {"diffuse": "Diffuse", "rough": "Rough", "normal": "nor_gl", "disp": "Displacement"}
+MODELS = {"rubber_duck_toy": "1k", "wooden_crate_01": "1k", "watering_can_metal_01": "1k"}
+
+
+def get_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "acgsim-asset-fetcher"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read().decode())
+
+
+def download(url, dst: Path):
+    if dst.exists() and dst.stat().st_size > 0:
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": "acgsim-asset-fetcher"})
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                dst.write_bytes(r.read())
+            break
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if attempt == 4:
+                raise
+            time.sleep(2 * (attempt + 1))
+    print(f"  fetched {dst.relative_to(ROOT)} ({dst.stat().st_size / 1e6:.1f} MB)")
+
+
+def main():
+    for name, res in HDRIS.items():
+        info = get_json(API + name)["hdri"][res]["hdr"]
+        download(info["url"], ROOT / "assets/hdri" / f"{name}_{res}.hdr")
+    for name, res in TEXTURES.items():
+        files = get_json(API + name)
+        for key, map_name in TEXTURE_MAPS.items():
+            if map_name not in files:
+                continue
+            fmt = "jpg" if "jpg" in files[map_name][res] else "png"
+            info = files[map_name][res][fmt]
+            download(info["url"], ROOT / "assets/textures" / name / f"{key}.{fmt}")
+    for name, res in MODELS.items():
+        info = get_json(API + name)["gltf"][res]["gltf"]
+        base = ROOT / "assets/models" / name
+        download(info["url"], base / f"{name}.gltf")
+        for rel, inc in info.get("include", {}).items():
+            download(inc["url"], base / rel)
+    (ROOT / "assets/CREDITS.md").write_text(
+        "# Third-party assets\n\nAll HDRIs, textures and models are from Poly Haven (https://polyhaven.com), "
+        "licensed CC0.\n\n" + "\n".join(f"- {n}" for n in [*HDRIS, *TEXTURES, *MODELS]) + "\n")
+    print("done")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

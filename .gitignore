@@ -1,0 +1,35 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Simulation caches, reconstructed meshes, renders (heavy, regenerate from scenes/)
+out/
+renders/
+*.blend1
+
+# Reference material from other projects (do not commit)
+notes/baseline_frames/
+
+# Downloaded third-party assets (re-fetch with scripts/fetch_assets.sh)
+assets/hdri/
+assets/textures/
+assets/models/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+logs/
+imgui.ini
