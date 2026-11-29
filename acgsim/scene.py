@@ -1,0 +1,172 @@
+"""Host-side scene description.
+
+Everything here is plain NumPy. `World` (acgsim/world.py) uploads it to the GPU once.
+
+Conventions
+-----------
+* z is up (same as Blender), lengths in metres, time in seconds.
+* All particles share one radius r. Particles are sampled on a lattice of spacing 2r,
+  the SPH kernel radius is h = 4r (≈30 neighbours).
+* Masses are *relative to a fluid particle*: a fluid particle has inverse mass w = 1,
+  a rigid particle of density rho has w = rho_water / rho, a cloth vertex has
+  w = m_fluid / m_vertex. Gravity does not depend on mass, so only ratios matter.
+"""
+
+from dataclasses import dataclass, field
+from typing import Callable, List, Optional
+
+import numpy as np
+
+FLUID, CLOTH, RIGID, INACTIVE = 0, 1, 2, 3  # INACTIVE: left the domain, ignored
+WATER_DENSITY = 1000.0
+
+# collider types: infinite plane, open-top box
+PLANE, TANK = 0, 1
+
+
+@dataclass
+class SimParams:
+    radius: float = 0.005
+    fps: float = 60.0
+    substeps: int = 10
+    iterations: int = 2
+    gravity: tuple = (0.0, 0.0, -9.81)
+    domain_min: tuple = (-1.0, -1.0, -0.1)
+    domain_max: tuple = (1.0, 1.0, 1.5)
+    # PBF fluid
+    fluid_relaxation: float = 0.01     # CFM epsilon relative to the rest-state gradient norm
+    scorr_k: float = 0.02              # artificial pressure (tensile instability) strength
+    scorr_n: int = 4
+    scorr_dq: float = 0.25             # |dq| as a fraction of h
+    vorticity: float = 0.1             # vorticity confinement strength (1/s units scaled by h)
+    xsph: float = 0.02                 # XSPH viscosity
+    fluid_cohesion: float = 0.0       # 0 = unilateral density constraint; >0 = weak attraction when sparse
+    # contacts
+    friction_static: float = 0.5
+    friction_dynamic: float = 0.35
+    fluid_wall_friction: float = 0.02
+    fluid_solid_gap: float = 2.0       # fluid-solid contact distance in units of r
+    shell_thickness: float = 1.5       # particle-to-cloth-triangle contact distance in units of r
+    cloth_dry_time: float = 30.0       # e-folding time of the exported cloth wetness (s)
+    cloth_self_filter: float = 2.6     # skip cloth self-contacts whose rest distance < this * 2r
+    max_speed: float = 25.0
+    damping: float = 0.0               # global linear velocity damping per second
+    sor: float = 1.0                   # over-relaxation for averaged (Jacobi) contact corrections
+
+
+@dataclass
+class Cloth:
+    vertices: np.ndarray                  # (V,3) world-space rest/initial positions
+    triangles: np.ndarray                 # (T,3)
+    areal_density: float = 0.15           # kg / m^2
+    stretch_compliance: float = 0.0       # XPBD compliance in m/N (SI); 0 = inextensible
+    bend_compliance: float = 1.0          # m/N, bending is soft
+    pinned: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
+    pre_tension: float = 1.0              # rest length = pre_tension * initial length (<1 = pre-stretched)
+    tear_strain: float = 0.0              # >0: stretch constraints break above this strain
+    max_inv_mass: float = 8.0             # clamp mass ratio fluid/cloth for stability
+    long_range: bool = True               # long-range attachments to pinned vertices
+    long_range_slack: float = 0.15        # allowed extra distance to a pin (fraction of rest)
+    pin_motion: Optional[Callable[[float], np.ndarray]] = None  # t -> (P,3) positions of the pinned vertices
+    name: str = "cloth"
+
+
+@dataclass
+class RigidBody:
+    local_points: np.ndarray              # (n,3) particle positions in the body frame (centred at COM)
+    mesh_vertices: np.ndarray             # render mesh in the body frame
+    mesh_triangles: np.ndarray
+    density: float = 500.0                # kg / m^3
+    position: tuple = (0.0, 0.0, 0.0)
+    rotation: np.ndarray = field(default_factory=lambda: np.eye(3))
+    velocity: tuple = (0.0, 0.0, 0.0)
+    angular_velocity: tuple = (0.0, 0.0, 0.0)
+    name: str = "rigid"
+    release_time: float = 0.0             # the body is held in place (inverse mass 0) until this time
+    render_model: Optional[dict] = None   # {"path": glTF relative to repo, "matrix": 4x4 model->body frame}
+
+
+@dataclass
+class Collider:
+    kind: int                             # PLANE or TANK
+    a: tuple = (0.0, 0.0, 0.0)            # plane: a point on it    | tank: centre
+    b: tuple = (0.0, 0.0, 1.0)            # plane: normal           | tank: half extents
+    friction: float = 0.5                 # Coulomb friction for solids (fluid uses fluid_wall_friction)
+    name: str = "collider"
+
+
+@dataclass
+class Emitter:
+    center: tuple
+    direction: tuple
+    radius: float
+    speed: float
+    start: float = 0.0
+    stop: float = 1e9
+    spread_deg: float = 0.0               # random cone half-angle of the emitted velocities
+
+
+@dataclass
+class Event:
+    time: float
+    action: Callable  # action(world)
+    done: bool = False
+
+
+class Scene:
+    def __init__(self, params: SimParams, name: str = "scene"):
+        self.params = params
+        self.name = name
+        self.fluid_blocks: List[np.ndarray] = []
+        self.fluid_velocities: List[np.ndarray] = []
+        self.cloths: List[Cloth] = []
+        self.rigids: List[RigidBody] = []
+        self.colliders: List[Collider] = []
+        self.emitters: List[Emitter] = []
+        self.events: List[Event] = []
+        self.extra_fluid_capacity = 0
+        self.render: dict = {}
+
+    @property
+    def spacing(self) -> float:
+        return 2.0 * self.params.radius
+
+    # ---------------------------------------------------------------- fluid
+    def add_fluid_box(self, lo, hi, velocity=(0.0, 0.0, 0.0), jitter: float = 0.0, seed: int = 0):
+        d = self.spacing
+        lo = np.asarray(lo, float)
+        hi = np.asarray(hi, float)
+        counts = np.maximum(1, np.floor((hi - lo) / d).astype(int))
+        g = np.stack(np.meshgrid(*[np.arange(c) for c in counts], indexing="ij"), -1).reshape(-1, 3)
+        pts = lo + (g + 0.5) * d
+        if jitter > 0:
+            pts += np.random.default_rng(seed).uniform(-jitter, jitter, pts.shape) * d
+        self._add_fluid(pts, velocity)
+        return len(pts)
+
+    def add_fluid_points(self, pts, velocity=(0.0, 0.0, 0.0)):
+        self._add_fluid(np.asarray(pts, float), velocity)
+
+    def _add_fluid(self, pts, velocity):
+        self.fluid_blocks.append(pts.astype(np.float32))
+        self.fluid_velocities.append(np.broadcast_to(np.asarray(velocity, np.float32), pts.shape).copy())
+
+    def add_emitter(self, emitter: Emitter, capacity: int):
+        self.emitters.append(emitter)
+        self.extra_fluid_capacity += int(capacity)
+
+    # ---------------------------------------------------------------- solids
+    def add_cloth(self, cloth: Cloth):
+        self.cloths.append(cloth)
+        return cloth
+
+    def add_rigid(self, body: RigidBody):
+        self.rigids.append(body)
+        return body
+
+    def add_collider(self, collider: Collider):
+        self.colliders.append(collider)
+        return collider
+
+    def at(self, time: float, action: Callable):
+        self.events.append(Event(time, action))
