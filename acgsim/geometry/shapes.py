@@ -179,9 +179,30 @@ def rigid_from_model(path, size, spacing, density, position, rotation=None, velo
     M = np.eye(4)
     M[:3, :3] *= s
     M[:3, 3] = -s * c0 - center
+    body.render_model = _model_ref(path, M, root)
+    body.release_time = release_time
+    return body
+
+
+def rigid_from_points(points, path, density, position, rotation=None, velocity=(0, 0, 0),
+                      angular_velocity=(0, 0, 0), name=None, release_time=0.0, sharp=False, root=None):
+    """Rigid body from hand-placed particles in the asset's own (z-up) coordinates, rendered with the asset.
+
+    For thin objects (a dart) that a particle-spacing voxelisation would mostly miss.
+    """
+    v, f = load_asset(path)
+    body = _rigid(np.asarray(points, float), v, f, density, position, rotation, velocity, angular_velocity,
+                  name or Path(path).stem)
+    M = np.eye(4)
+    M[:3, 3] = body.mesh_vertices[0] - v[0]  # the centring applied by _rigid
+    body.render_model = _model_ref(path, M, root)
+    body.release_time = release_time
+    body.sharp = sharp
+    return body
+
+
+def _model_ref(path, matrix, root=None):
     rel = Path(path).resolve()
     if root is not None:
         rel = rel.relative_to(Path(root).resolve())
-    body.render_model = {"path": str(rel), "matrix": M.tolist()}
-    body.release_time = release_time
-    return body
+    return {"path": str(rel), "matrix": np.asarray(matrix).tolist()}

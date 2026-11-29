@@ -16,8 +16,10 @@ surface:
      followed by Coulomb friction on the relative tangential displacement of i and q.
 
 The reaction on the three vertices lets water load, stretch and sag the cloth (two-way coupling).
-Torn triangles (any edge broken) are ignored so water escapes through tears. Every fluid contact
-also marks the triangle's vertices as wet; wetness decays slowly and is exported for rendering.
+Torn triangles (any edge broken) are ignored so water escapes through tears. A particle of a
+*sharp* rigid body (a dart) does not bounce off: the triangle it penetrates is cut, and the cloth's
+tearing model takes it from there. Every fluid contact also marks the triangle's vertices as wet;
+wetness decays slowly and is exported for rendering.
 """
 
 import math
@@ -40,6 +42,7 @@ class ShellContact:
         self.mu_s = prm.friction_static
         self.mu_k = prm.friction_dynamic
         self.dry_rate = 1.0 / prm.cloth_dry_time
+        self.has_sharp = world.rigid is not None and any(b.sharp for b in world.scene.rigids)
 
         ranges = cloth_solver.cloth_ranges
         self.first = ranges[0][0]
@@ -52,11 +55,9 @@ class ShellContact:
         order = np.argsort(local, kind="stable") // 3  # triangle ids grouped by vertex (one-rings)
 
         self.tri = ti.Vector.field(3, ti.i32, shape=self.n_tris)
-        self.tri_edge = ti.Vector.field(3, ti.i32, shape=self.n_tris)
         self.ring_start = ti.field(ti.i32, shape=self.n_verts + 1)
         self.ring = ti.field(ti.i32, shape=len(order))
         self.tri.from_numpy(tris.astype(np.int32))
-        self.tri_edge.from_numpy(cloth_solver.tri_edges.astype(np.int32))
         self.ring_start.from_numpy(start.astype(np.int32))
         self.ring.from_numpy(order.astype(np.int32))
         self.cdp = ti.Vector.field(3, ti.f32, shape=self.n_verts)
@@ -72,11 +73,6 @@ class ShellContact:
 
     def wetness(self) -> np.ndarray:
         return self.wet.to_numpy()
-
-    @ti.func
-    def tri_alive(self, t):
-        e = self.tri_edge[t]
-        return self.cloth.c_alive[e[0]] * self.cloth.c_alive[e[1]] * self.cloth.c_alive[e[2]]
 
     @ti.kernel
     def _collide(self):
@@ -112,7 +108,7 @@ class ShellContact:
                     best_q = pi
                     for r in range(self.ring_start[lv], self.ring_start[lv + 1]):
                         t = self.ring[r]
-                        if self.tri_alive(t) == 1:
+                        if self.cloth.tri_alive(t) == 1:
                             a, b, cc_ = self.tri[t][0], self.tri[t][1], self.tri[t][2]
                             q = closest_point_triangle(pi, w.p[a], w.p[b], w.p[cc_])
                             dist = (pi - q).norm()
@@ -141,7 +137,10 @@ class ShellContact:
             self.wet[la] = 1.0
             self.wet[lb] = 1.0
             self.wet[lc] = 1.0
-        if C < 0.0:
+        if C < 0.0 and self._pierces(i):
+            for k in ti.static(range(3)):
+                self.cloth.c_alive[self.cloth.tri_edge[t][k]] = 0
+        elif C < 0.0:
             bc = ti.max(barycentric(q, pa, pb, pc), 0.0)
             bc /= ti.max(bc.sum(), 1e-12)
             wi = w.w[i]
@@ -170,6 +169,14 @@ class ShellContact:
             self.ccnt[la] += 1
             self.ccnt[lb] += 1
             self.ccnt[lc] += 1
+
+    @ti.func
+    def _pierces(self, i):
+        res = False
+        if ti.static(self.has_sharp):
+            w = self.world
+            res = w.phase[i] == RIGID and w.rigid.sharp[w.group[i]] == 1
+        return res
 
     @ti.kernel
     def _apply(self):

@@ -14,7 +14,7 @@ def build(radius: float = 0.006, pour_seconds: float = 2.5, size: float = 1.0) -
         domain_min=(-1.2, -1.2, -0.05),
         domain_max=(1.2, 1.2, 1.6),
         fluid_cohesion=0.15,
-        xsph=0.05,
+        xsph=48.0,
     )
     sc = Scene(prm, name="hammock")
     n = int(round(size / (2.0 * radius)))

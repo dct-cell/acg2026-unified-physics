@@ -37,7 +37,7 @@ def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.
         domain_max=(2.4, 2.4, 2.0),
         fluid_wall_friction=0.08,
         fluid_cohesion=0.15,
-        xsph=0.05,
+        xsph=48.0,
     )
     sc = Scene(prm, name="backyard")
     d = 2.0 * radius

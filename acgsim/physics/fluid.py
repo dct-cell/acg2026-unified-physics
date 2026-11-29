@@ -63,7 +63,7 @@ class FluidSolver:
         self.k_corr = prm.scorr_k / self.s0
         self.n_corr = int(prm.scorr_n)
         self.vort = prm.vorticity * self.h
-        self.xsph = prm.xsph
+        self.xsph_rate = prm.xsph
         self.cohesion = float(prm.fluid_cohesion)
 
         cap = world.capacity
@@ -97,7 +97,7 @@ class FluidSolver:
 
     def post_velocity(self, dt: float):
         self._vorticity()
-        self._vorticity_xsph(dt)
+        self._vorticity_xsph(dt, min(self.xsph_rate * dt, 1.0))  # per substep: independent of the time step
 
     # ------------------------------------------------------------------ kernels
     @ti.kernel
@@ -219,7 +219,7 @@ class FluidSolver:
             self.omega_s[k] = om
 
     @ti.kernel
-    def _vorticity_xsph(self, dt: ti.f32):
+    def _vorticity_xsph(self, dt: ti.f32, xsph: ti.f32):
         w = self.world
         g = w.grid
         for k in range(w.n_particles[None]):
@@ -243,4 +243,4 @@ class FluidSolver:
                 force = ti.Vector([0.0, 0.0, 0.0])
                 if eta.norm() > 1e-9:
                     force = self.vort * eta.normalized().cross(self.omega_s[k])
-                w.v[g.sorted_id[k]] = vi + dt * force + (self.xsph / self.rho0) * visc
+                w.v[g.sorted_id[k]] = vi + dt * force + (xsph / self.rho0) * visc

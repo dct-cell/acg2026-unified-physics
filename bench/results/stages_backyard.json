@@ -5,17 +5,17 @@
   "scene": "backyard",
   "radius": 0.0045,
   "particles": 41530,
-  "ms_per_frame": 147.25689999953224,
+  "ms_per_frame": 103.8449652667623,
   "substeps": 16,
   "stages_ms_per_frame": {
-   "neighbour grid": 21.381943269322313,
-   "contacts": 13.432383534382097,
-   "colliders": 7.540530990809202,
-   "fluid density": 18.775794476581115,
-   "cloth": 23.089520873812337,
-   "cloth triangle contact": 14.673982217209414,
-   "shape matching": 27.297728023647018,
-   "velocity update": 9.576443204423413
+   "neighbour grid": 19.359165327235434,
+   "contacts": 12.531252817522425,
+   "colliders": 6.65625548378254,
+   "fluid density": 17.89457442549368,
+   "cloth": 9.513616168017808,
+   "cloth triangle contact": 12.92018554425643,
+   "shape matching": 7.261664188505771,
+   "velocity update": 8.883138637368877
   }
  }
 ]

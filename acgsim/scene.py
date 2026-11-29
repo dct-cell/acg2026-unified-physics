@@ -39,8 +39,9 @@ class SimParams:
     scorr_n: int = 4
     scorr_dq: float = 0.25             # |dq| as a fraction of h
     vorticity: float = 0.1             # vorticity confinement strength (1/s units scaled by h)
-    xsph: float = 0.02                 # XSPH viscosity
+    xsph: float = 12.0                 # XSPH viscosity: rate (1/s) at which velocities relax to the neighbour mean
     fluid_cohesion: float = 0.0       # 0 = unilateral density constraint; >0 = weak attraction when sparse
+    cloth_iterations: int = 1          # cloth constraint sweeps per solver iteration (cheap, stiffer cloth)
     # contacts
     friction_static: float = 0.5
     friction_dynamic: float = 0.35
@@ -51,6 +52,8 @@ class SimParams:
     cloth_self_filter: float = 2.6     # skip cloth self-contacts whose rest distance < this * 2r
     max_speed: float = 25.0
     damping: float = 0.0               # global linear velocity damping per second
+    settle_time: float = 0.0           # pre-roll: until this time the damping is settle_damping, so a
+    settle_damping: float = 0.0        # scene (e.g. a hanging balloon) starts its shot at rest
     sor: float = 1.0                   # over-relaxation for averaged (Jacobi) contact corrections
 
 
@@ -64,6 +67,7 @@ class Cloth:
     pinned: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))
     pre_tension: float = 1.0              # rest length = pre_tension * initial length (<1 = pre-stretched)
     tear_strain: float = 0.0              # >0: stretch constraints break above this strain
+    crack_strain: float = 0.0             # lower threshold next to a tear (crack tip); 0 = tear_strain
     max_inv_mass: float = 8.0             # clamp mass ratio fluid/cloth for stability
     long_range: bool = True               # long-range attachments to pinned vertices
     long_range_slack: float = 0.15        # allowed extra distance to a pin (fraction of rest)
@@ -82,8 +86,10 @@ class RigidBody:
     velocity: tuple = (0.0, 0.0, 0.0)
     angular_velocity: tuple = (0.0, 0.0, 0.0)
     name: str = "rigid"
-    release_time: float = 0.0             # the body is held in place (inverse mass 0) until this time
+    release_time: float = 0.0             # held in place (inverse mass 0) until this time, then it
+                                          # starts with `velocity` / `angular_velocity` (a throw)
     render_model: Optional[dict] = None   # {"path": glTF relative to repo, "matrix": 4x4 model->body frame}
+    sharp: bool = False                   # pierces cloth: a triangle it penetrates is cut (a dart, a needle)
 
 
 @dataclass

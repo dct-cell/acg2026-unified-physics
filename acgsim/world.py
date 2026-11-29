@@ -4,7 +4,8 @@ One substep (dt = 1 / (fps * substeps)), following Macklin et al. 2014 ("Unified
 
     predict      v += dt g,  p = x + dt v                   (all dynamic particles)
     neighbours   counting-sort grid on p, gather per-particle data into cell order
-    iterate      contacts -> colliders -> fluid density -> cloth (coloured GS) -> shell -> shape matching
+    iterate      contacts -> colliders -> fluid density -> cloth (coloured GS) -> user attachments
+                 -> shell -> shape matching
     velocities   v = (p - x) / dt,  then vorticity confinement + XSPH on the fluid
     tearing      break overstretched cloth edges
     commit       x = p
@@ -26,6 +27,9 @@ from .physics.fluid import FluidSolver
 from .physics.rigid import RigidSolver
 from .physics.thin_shell import ShellContact
 from .scene import CLOTH, FLUID, INACTIVE, RIGID, WATER_DENSITY, Event, Scene
+
+MAX_ATTACHED = 4096                    # particles the user can drag at once
+STATE_FIELDS = ("x", "v", "p", "w", "phase", "group", "rest", "active")
 
 
 def vertex_areas(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -149,6 +153,12 @@ class World:
         self.n_particles[None] = self.n
         self.domain_lo = ti.math.vec3(*prm.domain_min)
         self.domain_hi = ti.math.vec3(*prm.domain_max)
+        # ---- user attachments (interactive dragging): particle att_idx[k] is pulled to att_target[k]
+        self.att_idx = ti.field(ti.i32, shape=MAX_ATTACHED)
+        self.att_target = ti.Vector.field(3, ti.f32, shape=MAX_ATTACHED)
+        self.n_attached = 0
+        self.pick_t = ti.field(ti.f32, shape=())
+        self.pick_i = ti.field(ti.i32, shape=())
 
         # ---- solvers
         self.grid = NeighborGrid(cap, prm.domain_min, prm.domain_max, 4.0 * self.radius)
@@ -169,11 +179,10 @@ class World:
         self._emit_acc = [0.0] * len(scene.emitters)
         self._emit_seed = 0
         self.events = list(scene.events)
-        for body, boff in zip(scene.rigids, self.rigid_offsets):
+        for bi, (body, boff) in enumerate(zip(scene.rigids, self.rigid_offsets)):
             if body.release_time > 0.0:
-                idx = np.arange(boff, boff + len(body.local_points))
-                self.set_inverse_mass(idx, 0.0)
-                self.events.append(Event(body.release_time, lambda wd, idx=idx: wd.set_inverse_mass(idx)))
+                self.set_inverse_mass(np.arange(boff, boff + len(body.local_points)), 0.0)
+                self.events.append(Event(body.release_time, lambda wd, bi=bi: wd.release_body(bi)))
         self.events.sort(key=lambda e: e.time)
         self.timings = None  # set to {} to collect per-stage times (scripts/bench.py)
 
@@ -192,7 +201,8 @@ class World:
         g = self.grid
 
         with self._stage("neighbour grid"):
-            self._predict(dt)
+            settling = self.time < self.params.settle_time
+            self._predict(dt, self.params.settle_damping if settling else self.damping)
             g.build(self.p, n, self.active)
             g.gather(self.phase, self.phase_s, n)
             g.gather(self.group, self.group_s, n)
@@ -219,6 +229,8 @@ class World:
             if self.cloth is not None:
                 with self._stage("cloth"):
                     self.cloth.solve(dt)
+            if self.n_attached:
+                self._pull_attached(self.n_attached)
             if self.shell is not None:
                 with self._stage("cloth triangle contact"):
                     self.shell.solve()
@@ -306,6 +318,90 @@ class World:
         w[idx] = vals
         self.w.from_numpy(w)
 
+    def release_body(self, body_index: int):
+        """Event helper: a held rigid body starts moving with its initial (launch) velocity."""
+        body = self.scene.rigids[body_index]
+        off = self.rigid_offsets[body_index]
+        idx = np.arange(off, off + len(body.local_points))
+        self.set_inverse_mass(idx)
+        v = self.v.to_numpy()
+        r = self.x.to_numpy()[idx]
+        r -= r.mean(axis=0)
+        v[idx] = np.asarray(body.velocity, np.float32) + np.cross(np.asarray(body.angular_velocity, np.float32), r)
+        self.v.from_numpy(v)
+
+    def throw_body(self, body_index: int, position, velocity):
+        """Interactive helper: put a rigid body (current orientation) at `position` moving with `velocity`."""
+        body = self.scene.rigids[body_index]
+        off = self.rigid_offsets[body_index]
+        idx = np.arange(off, off + len(body.local_points))
+        self.set_inverse_mass(idx)
+        R = self.rigid.R.to_numpy()[body_index]
+        x, v = self.x.to_numpy(), self.v.to_numpy()
+        x[idx] = np.asarray(position, np.float32) + self.rigid.rq.to_numpy()[idx] @ R.T
+        v[idx] = velocity
+        self.x.from_numpy(x)
+        self.v.from_numpy(v)
+
+    def toggle_emitters(self):
+        """Interactive helper: start emitters that are idle, stop the ones that are pouring."""
+        for em in self.scene.emitters:
+            if em.start <= self.time < em.stop:
+                em.stop = self.time
+            else:
+                em.start, em.stop = self.time, 1e9
+
+    def attach(self, indices, targets):
+        """Pull particles towards targets in every solver iteration (mouse dragging); detach() ends it."""
+        n = min(len(indices), MAX_ATTACHED)
+        idx = np.zeros(MAX_ATTACHED, np.int32)
+        tgt = np.zeros((MAX_ATTACHED, 3), np.float32)
+        idx[:n] = np.asarray(indices)[:n]
+        tgt[:n] = np.asarray(targets)[:n]
+        self.att_idx.from_numpy(idx)
+        self.att_target.from_numpy(tgt)
+        self.n_attached = n
+
+    def detach(self):
+        self.n_attached = 0
+
+    def pick(self, origin, direction, radius: float, phase: int = -1) -> int:
+        """First particle (optionally of one phase) within `radius` of a ray, or -1."""
+        self._pick(ti.math.vec3(*origin), ti.math.vec3(*direction), radius, phase)
+        return int(self.pick_i[None])
+
+    def save_state(self) -> dict:
+        """Everything needed to rewind the simulation with load_state (e.g. reset in the live viewer)."""
+        st = {name: getattr(self, name).to_numpy() for name in STATE_FIELDS}
+        if self.cloth is not None:
+            st["c_alive"] = self.cloth.c_alive.to_numpy()
+        if self.rigid is not None:
+            st["com"], st["R"] = self.rigid.transforms()
+        if self.shell is not None:
+            st["wet"] = self.shell.wet.to_numpy()
+        st["host"] = (self.time, self.frame, self.n, list(self._emit_acc), self._emit_seed,
+                      [e.done for e in self.events], [(e.start, e.stop) for e in self.scene.emitters])
+        return st
+
+    def load_state(self, st: dict):
+        for name in STATE_FIELDS:
+            getattr(self, name).from_numpy(st[name])
+        if self.cloth is not None:
+            self.cloth.c_alive.from_numpy(st["c_alive"])
+        if self.rigid is not None:
+            self.rigid.com.from_numpy(st["com"])
+            self.rigid.R.from_numpy(st["R"])
+        if self.shell is not None:
+            self.shell.wet.from_numpy(st["wet"])
+        self.time, self.frame, self.n, acc, self._emit_seed, done, spans = st["host"]
+        self._emit_acc = list(acc)
+        for e, d in zip(self.events, done):
+            e.done = d
+        for em, (a, b) in zip(self.scene.emitters, spans):
+            em.start, em.stop = a, b
+        self.n_particles[None] = self.n
+        self.detach()
+
     def release_pins(self, cloth_index: int, pins):
         """Event helper: let some pinned vertices of a cloth fall free (`pins` index cloth.pinned).
 
@@ -318,6 +414,29 @@ class World:
 
     # ================================================================== kernels
     @ti.kernel
+    def _pull_attached(self, m: ti.i32):
+        for k in range(m):
+            i = self.att_idx[k]
+            self.p[i] += 0.5 * (self.att_target[k] - self.p[i])
+
+    @ti.kernel
+    def _pick(self, o: ti.math.vec3, d: ti.math.vec3, radius: ti.f32, phase: ti.i32):
+        self.pick_t[None] = 1e30
+        self.pick_i[None] = -1
+        for i in range(self.n_particles[None]):
+            ph = self.phase[i]
+            if ph != INACTIVE and (phase < 0 or ph == phase):
+                t = (self.x[i] - o).dot(d)
+                if t > 0.0 and (self.x[i] - o - t * d).norm_sqr() < radius * radius:
+                    ti.atomic_min(self.pick_t[None], t)
+        for i in range(self.n_particles[None]):
+            ph = self.phase[i]
+            if ph != INACTIVE and (phase < 0 or ph == phase):
+                t = (self.x[i] - o).dot(d)
+                if t == self.pick_t[None] and (self.x[i] - o - t * d).norm_sqr() < radius * radius:
+                    ti.atomic_max(self.pick_i[None], i)
+
+    @ti.kernel
     def _set_pinned_positions(self, idx: ti.types.ndarray(), pos: ti.types.ndarray(), m: ti.i32):
         for k in range(m):
             i = idx[k]
@@ -325,8 +444,8 @@ class World:
                 self.x[i] = ti.Vector([pos[k, 0], pos[k, 1], pos[k, 2]])
 
     @ti.kernel
-    def _predict(self, dt: ti.f32):
-        damp = ti.exp(-self.damping * dt)
+    def _predict(self, dt: ti.f32, damping: ti.f32):
+        damp = ti.exp(-damping * dt)
         for i in range(self.n_particles[None]):
             if self.w[i] > 0.0:
                 vel = (self.v[i] + dt * self.gravity) * damp
