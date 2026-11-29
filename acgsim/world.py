@@ -12,6 +12,9 @@ One substep (dt = 1 / (fps * substeps)), following Macklin et al. 2014 ("Unified
 Particle layout: [cloth vertices | rigid particles | fluid particles | free slots for emitters].
 """
 
+import time
+from contextlib import contextmanager
+
 import numpy as np
 import taichi as ti
 
@@ -172,6 +175,7 @@ class World:
                 self.set_inverse_mass(idx, 0.0)
                 self.events.append(Event(body.release_time, lambda wd, idx=idx: wd.set_inverse_mass(idx)))
         self.events.sort(key=lambda e: e.time)
+        self.timings = None  # set to {} to collect per-stage times (scripts/bench.py)
 
     # ================================================================== stepping
     def step_frame(self):
@@ -184,51 +188,73 @@ class World:
         self._run_events()
         self._emit(dt)
         self._move_pins(self.time + dt)
-
-        self._predict(dt)
         n = self.n
         g = self.grid
-        g.build(self.p, n, self.active)
-        g.gather(self.phase, self.phase_s, n)
-        g.gather(self.group, self.group_s, n)
-        g.gather(self.w, self.w_s, n)
-        g.gather(self.x, self.xs, n)
-        if self.cloth is not None:
-            g.gather(self.rest, self.rest_s, n)
-            self.cloth.begin_substep()
-        if self.fluid is not None:
-            g.gather(self.p, self.ps, n)
-            self.fluid.compute_psi()
+
+        with self._stage("neighbour grid"):
+            self._predict(dt)
+            g.build(self.p, n, self.active)
+            g.gather(self.phase, self.phase_s, n)
+            g.gather(self.group, self.group_s, n)
+            g.gather(self.w, self.w_s, n)
+            g.gather(self.x, self.xs, n)
+            if self.cloth is not None:
+                g.gather(self.rest, self.rest_s, n)
+                self.cloth.begin_substep()
+            if self.fluid is not None:
+                g.gather(self.p, self.ps, n)
+                self.fluid.compute_psi()
 
         for _ in range(self.params.iterations):
             if self.contacts is not None:
-                g.gather(self.p, self.ps, n)
-                self.contacts.solve()
+                with self._stage("contacts"):
+                    g.gather(self.p, self.ps, n)
+                    self.contacts.solve()
+            with self._stage("colliders"):
+                self.colliders.solve()
+            if self.fluid is not None:
+                with self._stage("fluid density"):
+                    g.gather(self.p, self.ps, n)
+                    self.fluid.solve_density()
+            if self.cloth is not None:
+                with self._stage("cloth"):
+                    self.cloth.solve(dt)
+            if self.shell is not None:
+                with self._stage("cloth triangle contact"):
+                    self.shell.solve()
+            if self.rigid is not None:
+                with self._stage("shape matching"):
+                    self.rigid.project()
+        with self._stage("cloth triangle contact"):
+            if self.shell is not None:  # final pass: nothing may end a substep inside the sheet
+                self.shell.solve()
+                self.shell.dry(dt)
+        with self._stage("colliders"):
             self.colliders.solve()
+
+        with self._stage("velocity update"):
+            self._update_velocity(dt)
             if self.fluid is not None:
                 g.gather(self.p, self.ps, n)
-                self.fluid.solve_density()
+                g.gather(self.v, self.vs, n)
+                self.fluid.post_velocity(dt)
             if self.cloth is not None:
-                self.cloth.solve(dt)
-            if self.shell is not None:
-                self.shell.solve()
-            if self.rigid is not None:
-                self.rigid.project()
-        if self.shell is not None:  # final non-penetration pass: nothing may end a substep inside the sheet
-            self.shell.solve()
-            self.shell.dry(dt)
-        self.colliders.solve()
-
-        self._update_velocity(dt)
-        if self.fluid is not None:
-            g.gather(self.p, self.ps, n)
-            g.gather(self.v, self.vs, n)
-            self.fluid.post_velocity(dt)
-        if self.cloth is not None:
-            self.cloth.tear()
-        self._commit()
-        self._retire_escaped()
+                self.cloth.tear()
+            self._commit()
+            self._retire_escaped()
         self.time += dt
+
+    @contextmanager
+    def _stage(self, name):
+        """Accumulate GPU-synchronised wall time per solver stage when self.timings is a dict."""
+        if self.timings is None:
+            yield
+            return
+        ti.sync()
+        t0 = time.perf_counter()
+        yield
+        ti.sync()
+        self.timings[name] = self.timings.get(name, 0.0) + time.perf_counter() - t0
 
     # ================================================================== scripted control
     def _run_events(self):

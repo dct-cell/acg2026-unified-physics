@@ -1,0 +1,110 @@
+[
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.012,
+  "particles": 10000,
+  "ms_per_frame": 4.107441601809114,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.012,
+  "particles": 10000,
+  "ms_per_frame": 37.65017500263639,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 1,
+  "scene": "dam_break",
+  "radius": 0.012,
+  "particles": 10000,
+  "ms_per_frame": 164.94076660019346,
+  "substeps": 6
+ },
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.009,
+  "particles": 23958,
+  "ms_per_frame": 6.728083197958767,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.009,
+  "particles": 23958,
+  "ms_per_frame": 68.77390000154264,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 1,
+  "scene": "dam_break",
+  "radius": 0.009,
+  "particles": 23958,
+  "ms_per_frame": 413.9408499991987,
+  "substeps": 6
+ },
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.006,
+  "particles": 82500,
+  "ms_per_frame": 17.960575001779944,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.006,
+  "particles": 82500,
+  "ms_per_frame": 237.14300820138305,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 1,
+  "scene": "dam_break",
+  "radius": 0.006,
+  "particles": 82500,
+  "ms_per_frame": 1468.0012331984472,
+  "substeps": 6
+ },
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.0045,
+  "particles": 191664,
+  "ms_per_frame": 41.09452499542385,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 0,
+  "scene": "dam_break",
+  "radius": 0.0045,
+  "particles": 191664,
+  "ms_per_frame": 452.85495840362273,
+  "substeps": 6
+ },
+ {
+  "arch": "cpu",
+  "threads": 1,
+  "scene": "dam_break",
+  "radius": 0.0045,
+  "particles": 191664,
+  "ms_per_frame": 3050.368354000966,
+  "substeps": 6
+ }
+]

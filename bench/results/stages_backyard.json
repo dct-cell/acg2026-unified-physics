@@ -1,0 +1,21 @@
+[
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "scene": "backyard",
+  "radius": 0.0045,
+  "particles": 41530,
+  "ms_per_frame": 147.25689999953224,
+  "substeps": 16,
+  "stages_ms_per_frame": {
+   "neighbour grid": 21.381943269322313,
+   "contacts": 13.432383534382097,
+   "colliders": 7.540530990809202,
+   "fluid density": 18.775794476581115,
+   "cloth": 23.089520873812337,
+   "cloth triangle contact": 14.673982217209414,
+   "shape matching": 27.297728023647018,
+   "velocity update": 9.576443204423413
+  }
+ }
+]
