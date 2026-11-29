@@ -20,8 +20,8 @@ import numpy as np
 FLUID, CLOTH, RIGID, INACTIVE = 0, 1, 2, 3  # INACTIVE: left the domain, ignored
 WATER_DENSITY = 1000.0
 
-# collider types: infinite plane, open-top box
-PLANE, TANK = 0, 1
+# collider types: infinite plane, open-top box, open-top tub (a solid wall of revolution, sloped)
+PLANE, TANK, TUB = 0, 1, 2
 
 
 @dataclass
@@ -94,10 +94,12 @@ class RigidBody:
 
 @dataclass
 class Collider:
-    kind: int                             # PLANE or TANK
-    a: tuple = (0.0, 0.0, 0.0)            # plane: a point on it    | tank: centre
-    b: tuple = (0.0, 0.0, 1.0)            # plane: normal           | tank: half extents
+    kind: int                             # PLANE, TANK or TUB
+    a: tuple = (0.0, 0.0, 0.0)            # plane: a point on it | tank: centre | tub: centre of the floor's top
+    b: tuple = (0.0, 0.0, 1.0)            # plane: normal | tank: half extents |
+                                          # tub: inner radius at the floor, at the rim, rim height above the floor
     friction: float = 0.5                 # Coulomb friction for solids (fluid uses fluid_wall_friction)
+    thickness: float = 0.03               # tub: wall and floor thickness
     name: str = "collider"
 
 

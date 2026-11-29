@@ -13,3 +13,4 @@ All HDRIs, textures and models are from Poly Haven (https://polyhaven.com), lice
 - rubber_duck_toy
 - wooden_crate_01
 - watering_can_metal_01
+- wooden_bucket_02

@@ -20,7 +20,7 @@ HDRIS = {"sunny_vondelpark": "4k", "spruit_sunrise": "4k", "studio_small_03": "2
 TEXTURES = {"wood_planks_grey": "2k", "rough_linen": "2k", "wood_floor_deck": "2k",
             "concrete_floor_02": "2k"}
 TEXTURE_MAPS = {"diffuse": "Diffuse", "rough": "Rough", "normal": "nor_gl", "disp": "Displacement"}
-MODELS = {"rubber_duck_toy": "1k", "wooden_crate_01": "1k", "watering_can_metal_01": "1k"}
+MODELS = {"rubber_duck_toy": "1k", "wooden_crate_01": "1k", "watering_can_metal_01": "1k", "wooden_bucket_02": "2k"}
 
 
 def get_json(url):

@@ -27,7 +27,8 @@ ASSETS = ROOT / "assets"
 DEFAULTS = {
     "hdri": "studio_small_03_2k.hdr", "hdri_strength": 1.0, "hdri_rotation": 0.0,
     "sun": None,                      # {"elevation", "azimuth", "strength", "angle", "color"} or
-                                      # {"from_hdri": clamp} -> sun lamp extracted from the HDRI
+                                      # {"from_hdri": clamp} -> sun lamp extracted from the HDRI; an extra
+                                      # "elevation" there raises it (same light, azimuth and colour)
     "exposure": 0.0,
     "look": "AgX - Medium High Contrast",
     "floor": None,                    # {"texture", "scale", "size", "z"}
@@ -206,6 +207,9 @@ def setup_world(cfg):
         irradiance, d = hdri_sun(env.image, clamp)
         rot = Matrix.Rotation(-math.radians(cfg["hdri_rotation"]), 3, "Z")
         to_sun = rot @ d
+        if "elevation" in s:  # e.g. light the water inside a tub that a low sun would leave in shadow
+            el, az = math.radians(s["elevation"]), math.atan2(to_sun.y, to_sun.x)
+            to_sun = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
         clip = nt.nodes.new("ShaderNodeVectorMath")
         clip.operation = "MINIMUM"
         clip.inputs[1].default_value = (clamp, clamp, clamp)

@@ -1,20 +1,21 @@
-"""Slow-motion water balloon: a dart pops a hanging, water-filled latex balloon.
+"""Slow-motion water balloon: a dart pops a hanging, water-filled latex balloon above a tub of water.
 
 The latex is a closed cloth (icosphere) whose rest shape is half the size of the filled balloon
 (pre_tension 0.5), so it is strongly stretched and squeezes the water. The dart is a *sharp* rigid
 body: the triangle its tip penetrates is cut. From there the cloth's tearing model runs the crack
 (edges next to a tear break at crack_strain), the stretched rubber peels back to the knot faster
-than the water can fall, and for a moment the water keeps the balloon's shape before it splashes
-onto the deck. Intact latex never tears by itself (tear_strain is out of reach), so the dart decides
-when and where the balloon bursts. With less pre-stretch the same hole only leaks a jet, as a
-real under-inflated balloon does.
+than the water can fall, and for a moment the water keeps the balloon's shape. Then the ball of
+water falls into a wooden tub: a crater opens, a crown of water rises at its rim and the crater's
+collapse throws up a central (Worthington) jet. Intact latex never tears by itself (tear_strain is
+out of reach), so the dart decides when and where the balloon bursts. With less pre-stretch the same
+hole only leaks a jet, as a real under-inflated balloon does.
 
 Time line (seconds; written at 480 frames per second = 16x slow motion played at 30 fps)
-  0.00 - 0.20  pre-roll: the neck is gathered into the knot and the balloon settles (damped)
+  0.00 - 0.20  pre-roll: the neck is gathered into the knot, balloon and tub water settle (damped)
   0.25         the dart is thrown from the right
   ~0.29        it pierces the latex: the crack runs, the rubber snaps back      (rigid -> cloth, tearing)
                the water keeps the balloon's shape for a moment, the dart ploughs into it (rigid <-> fluid)
-  ~0.66        the water hits the deck and splashes
+  ~0.78        the ball of water hits the water in the tub at ~5 m/s: crater, crown, then the central jet
 """
 
 from pathlib import Path
@@ -22,18 +23,22 @@ from pathlib import Path
 import numpy as np
 
 from acgsim.geometry.shapes import icosphere, rigid_from_points, rotation_matrix
-from acgsim.scene import PLANE, Cloth, Collider, Scene, SimParams
+from acgsim.scene import PLANE, TUB, Cloth, Collider, Scene, SimParams
 from scenes.looks import garden
 
 ROOT = Path(__file__).resolve().parents[1]
-DART = ROOT / "assets/models/dart/dart.glb"  # python scripts/make_dart.py
+DART = ROOT / "assets/models/dart/dart.glb"            # python scripts/make_dart.py
+TUB_MODEL = ROOT / "assets/models/wooden_bucket_02/wooden_bucket_02.gltf"
 
-CENTER = np.array([0.0, 0.0, 0.75])
+CENTER = np.array([0.0, 0.0, 1.4])
 KNOT_ANGLE = 14.0          # degrees around the top that are tied off (pinned) ...
 KNOT_GATHER = 0.3          # ... and gathered to this fraction of their radius (the neck)
 THROW_TIME = 0.25
 DART_START = CENTER + np.array([0.30, -0.06, 0.01])
 DART_SPEED = 6.0
+# the inside of the wooden tub (measured on its mesh): floor top, inner radius at the floor and the rim
+TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
+TUB_WATER = 0.14           # depth of the water standing in the tub
 
 
 def dart_points(d):
@@ -43,6 +48,15 @@ def dart_points(d):
         for r in np.arange(0.007, 0.016, d):
             pts += [(x, r, 0.0), (x, -r, 0.0), (x, 0.0, r), (x, 0.0, -r)]
     return np.asarray(pts)
+
+
+def tub_water(d):
+    """Lattice points of the water in the tub, half a spacing away from the floor and the sloped wall."""
+    g = np.arange(-TUB_R1, TUB_R1, d) + 0.5 * d
+    x, y, h = (a.reshape(-1) for a in np.meshgrid(g, g, np.arange(0.5 * d, TUB_WATER, d), indexing="ij"))
+    slope = (TUB_R1 - TUB_R0) / (TUB_RIM - TUB_FLOOR)
+    keep = np.hypot(x, y) < TUB_R0 + slope * h - 0.5 * d
+    return np.stack([x[keep], y[keep], TUB_FLOOR + h[keep]], 1)
 
 
 def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5, crack_strain: float = 0.95,
@@ -57,7 +71,7 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
         iterations=3,
         cloth_iterations=8,
         domain_min=(-1.0, -1.0, -0.02),
-        domain_max=(1.0, 1.0, 1.3),
+        domain_max=(1.0, 1.0, 2.0),
         fluid_cohesion=0.15,
         fluid_wall_friction=0.08,
         settle_time=0.2,
@@ -83,11 +97,12 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
                        pinned=knot, pin_motion=neck, pre_tension=pre_tension, tear_strain=10.0,
                        crack_strain=crack_strain, long_range=False, name="latex"))
 
-    # water: lattice points inside, one shell thickness away from the latex
+    # water: lattice points inside the balloon, one shell thickness away from the latex, and in the tub
     k = int(np.ceil(size / d))
     g = np.stack(np.meshgrid(*[np.arange(-k, k + 1)] * 3, indexing="ij"), -1).reshape(-1, 3) * d
     inner = size - (prm.shell_thickness + 1.0) * radius
     sc.add_fluid_points(CENTER + g[(g ** 2).sum(1) < inner * inner])
+    sc.add_fluid_points(tub_water(d))
 
     # the dart: thrown from the right at the balloon's centre, spinning slowly about its axis
     aim = (CENTER - DART_START) / np.linalg.norm(CENTER - DART_START)
@@ -100,18 +115,22 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
                                    release_time=THROW_TIME, sharp=True, root=ROOT))
 
     sc.add_collider(Collider(PLANE, a=(0, 0, 0), b=(0, 0, 1), name="deck", friction=0.4))
+    sc.add_collider(Collider(TUB, a=(0, 0, TUB_FLOOR), b=(TUB_R0, TUB_R1, TUB_RIM - TUB_FLOOR), name="tub",
+                             friction=0.5))
     knot_top = k1.mean(axis=0) + np.array([0.0, 0.0, 0.004])
     sc.render = garden(
-        preview_camera={"pos": (0.6, -0.9, 0.85), "look": (0.0, 0.0, 0.55)},
-        camera={"location": (-0.05, -0.8, 0.76), "target": (0.03, 0.0, 0.76), "lens": 50.0, "fstop": 2.8},
-        camera_keys=[  # on the balloon until the water falls, then tilt down with it to the splash
-            {"frame": 175, "location": (-0.05, -0.8, 0.76), "target": (0.03, 0.0, 0.76), "lens": 50.0},
-            {"frame": 310, "location": (-0.1, -1.05, 0.45), "target": (0.0, 0.0, 0.17), "lens": 40.0},
-            {"frame": 480, "location": (-0.12, -1.1, 0.42), "target": (0.0, 0.0, 0.08), "lens": 38.0},
+        preview_camera={"pos": (0.9, -1.4, 0.9), "look": (0.0, 0.0, 0.3)},
+        camera={"location": (-0.05, -0.85, 1.4), "target": (0.03, 0.0, 1.4), "lens": 50.0, "fstop": 2.8},
+        camera_keys=[  # on the balloon until the water falls, then down with it into the tub
+            {"frame": 175, "location": (-0.05, -0.85, 1.4), "target": (0.03, 0.0, 1.4), "lens": 50.0},
+            {"frame": 370, "location": (-0.3, -1.0, 1.08), "target": (0.0, 0.0, 0.24), "lens": 35.0},
+            {"frame": 640, "location": (-0.25, -0.92, 1.02), "target": (0.0, 0.0, 0.26), "lens": 37.0},
         ],
+        sun={"elevation": 42.0},  # a low sun would leave the water in the tub in the shadow of its wall
         cloth={"style": "latex", "color": (0.42, 0.0, 0.004), "roughness": 0.3, "translucency": 0.25,
                "thickness": 0.0006},
         strings=[{"bottom": knot_top.tolist(), "top": (knot_top + [0.0, 0.0, 1.5]).tolist(), "radius": 0.0011,
                   "knot": 0.006}],
+        props=[{"path": str(TUB_MODEL.relative_to(ROOT)), "matrix": np.eye(4).tolist()}],
     )
     return sc
