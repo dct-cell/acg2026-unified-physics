@@ -129,7 +129,8 @@ def worker_frame(arch: str, threads: int, scene: str, radius: float, frames: int
     ti.sync()
     out = {"arch": arch, "threads": threads, "backend": backend(), "device": device_name(),
            "threads_used": threads or os.cpu_count(), "scene": scene, "radius": radius, "particles": world.n,
-           "ms_per_frame": (time.perf_counter() - t0) / frames * 1e3, "substeps": world.params.substeps}
+           "ms_per_frame": (time.perf_counter() - t0) / frames * 1e3, "substeps": world.params.substeps,
+           "frames": frames, "warmup_frames": skip}
     if stages:
         out["stages_ms_per_frame"] = {k: v / frames * 1e3 for k, v in world.timings.items()}
     return out
@@ -173,8 +174,11 @@ def bench_backends(tag):
     configs = [("gpu", 0), ("cpu", 0), ("cpu", 1)]
     for radius in [0.012, 0.009, 0.006, 0.0045]:
         for arch, threads in configs:
-            frames = 2 if (arch == "cpu" and threads == 1 and radius < 0.006) else 5
-            row = spawn(["frame", arch, threads, "dam_break", radius, frames, False])
+            if arch == "gpu":  # millisecond frames: warm up past one-time costs and average more frames
+                frames, skip = 30, 10
+            else:
+                frames, skip = (2 if threads == 1 and radius < 0.006 else 5), 3
+            row = spawn(["frame", arch, threads, "dam_break", radius, frames, False, skip])
             rows.append(row)
             print(f"r={radius:.4f} N={row['particles']:7d} {arch}/{threads or 'all'}: {row['ms_per_frame']:9.1f} ms/frame")
     save(tag, "backends", rows)

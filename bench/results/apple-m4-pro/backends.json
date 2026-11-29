@@ -8,8 +8,10 @@
   "scene": "dam_break",
   "radius": 0.012,
   "particles": 10000,
-  "ms_per_frame": 9.88389999838546,
-  "substeps": 6
+  "ms_per_frame": 3.8942527666222304,
+  "substeps": 6,
+  "frames": 30,
+  "warmup_frames": 10
  },
  {
   "arch": "cpu",
@@ -20,8 +22,10 @@
   "scene": "dam_break",
   "radius": 0.012,
   "particles": 10000,
-  "ms_per_frame": 47.54007499432191,
-  "substeps": 6
+  "ms_per_frame": 42.89262500824407,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "cpu",
@@ -32,8 +36,10 @@
   "scene": "dam_break",
   "radius": 0.012,
   "particles": 10000,
-  "ms_per_frame": 232.5881499913521,
-  "substeps": 6
+  "ms_per_frame": 229.8806332051754,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "gpu",
@@ -44,8 +50,10 @@
   "scene": "dam_break",
   "radius": 0.009,
   "particles": 23958,
-  "ms_per_frame": 13.24552500154823,
-  "substeps": 6
+  "ms_per_frame": 6.967830566766983,
+  "substeps": 6,
+  "frames": 30,
+  "warmup_frames": 10
  },
  {
   "arch": "cpu",
@@ -56,8 +64,10 @@
   "scene": "dam_break",
   "radius": 0.009,
   "particles": 23958,
-  "ms_per_frame": 78.05945000145584,
-  "substeps": 6
+  "ms_per_frame": 78.55892500374466,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "cpu",
@@ -68,8 +78,10 @@
   "scene": "dam_break",
   "radius": 0.009,
   "particles": 23958,
-  "ms_per_frame": 450.3448833944276,
-  "substeps": 6
+  "ms_per_frame": 439.10734159871936,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "gpu",
@@ -80,8 +92,10 @@
   "scene": "dam_break",
   "radius": 0.006,
   "particles": 82500,
-  "ms_per_frame": 29.26660820376128,
-  "substeps": 6
+  "ms_per_frame": 20.68719720118679,
+  "substeps": 6,
+  "frames": 30,
+  "warmup_frames": 10
  },
  {
   "arch": "cpu",
@@ -92,8 +106,10 @@
   "scene": "dam_break",
   "radius": 0.006,
   "particles": 82500,
-  "ms_per_frame": 243.69774179067463,
-  "substeps": 6
+  "ms_per_frame": 233.64905000198632,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "cpu",
@@ -104,8 +120,10 @@
   "scene": "dam_break",
   "radius": 0.006,
   "particles": 82500,
-  "ms_per_frame": 1695.371033193078,
-  "substeps": 6
+  "ms_per_frame": 1614.4687000080012,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "gpu",
@@ -116,8 +134,10 @@
   "scene": "dam_break",
   "radius": 0.0045,
   "particles": 191664,
-  "ms_per_frame": 45.970233203843236,
-  "substeps": 6
+  "ms_per_frame": 45.70643193437718,
+  "substeps": 6,
+  "frames": 30,
+  "warmup_frames": 10
  },
  {
   "arch": "cpu",
@@ -128,8 +148,10 @@
   "scene": "dam_break",
   "radius": 0.0045,
   "particles": 191664,
-  "ms_per_frame": 577.2013665991835,
-  "substeps": 6
+  "ms_per_frame": 543.3296581963077,
+  "substeps": 6,
+  "frames": 5,
+  "warmup_frames": 3
  },
  {
   "arch": "cpu",
@@ -140,7 +162,9 @@
   "scene": "dam_break",
   "radius": 0.0045,
   "particles": 191664,
-  "ms_per_frame": 3487.9126044979785,
-  "substeps": 6
+  "ms_per_frame": 3437.9708750057034,
+  "substeps": 6,
+  "frames": 2,
+  "warmup_frames": 3
  }
 ]
