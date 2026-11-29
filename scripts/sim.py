@@ -48,8 +48,8 @@ def main():
     scene = mod.build(**kwargs)
     t0 = time.perf_counter()
     world = World(scene)
-    print(f"[sim] {scene.name}: {world.n} particles (capacity {world.capacity}), grid {world.grid.dims_py}, "
-          f"setup {time.perf_counter() - t0:.2f}s")
+    print(f"[sim] {scene.name}: {world.n} particles (capacity {world.capacity}), hash grid "
+          f"{world.grid.n_buckets} buckets ({world.grid.memory_mb():.1f} MB), setup {time.perf_counter() - t0:.2f}s")
     if world.fluid is not None:
         f = world.fluid
         print(f"[sim] rho0={f.rho0:.4g} rest-neighbours={f.n_rest} eps={f.eps:.3g}")

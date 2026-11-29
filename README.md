@@ -8,7 +8,7 @@ position-based solver, so every pair of materials interacts in both directions:
 
 | Component | Method | Code |
 |---|---|---|
-| Neighbour search | uniform grid built by a GPU counting sort with our own blocked prefix scan | `acgsim/core/` |
+| Neighbour search | spatially hashed grid (cost independent of the scene extent), built by a GPU counting sort with our own blocked prefix scan | `acgsim/core/` |
 | Fluid | Position Based Fluids (Macklin & Müller 2013): density constraint, artificial pressure, vorticity confinement, XSPH | `acgsim/physics/fluid.py` |
 | Cloth | XPBD distance constraints (stretch + bending), graph-coloured parallel Gauss–Seidel in one kernel, long-range attachments, pre-stretch | `acgsim/physics/cloth.py` |
 | Fracture | crack-tip tearing (lower threshold next to a tear), sharp rigid bodies that cut the cloth | `acgsim/physics/cloth.py`, `thin_shell.py` |

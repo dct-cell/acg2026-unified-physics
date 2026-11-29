@@ -92,15 +92,14 @@ class ShellContact:
                 c = g.cell_coord(w.ps[k])
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                     cc = c + off
-                    if g.valid(cc):
-                        cid = g.cell_index(cc)
-                        for kk in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                            if w.phase_s[kk] == CLOTH:
-                                j = g.sorted_id[kk]
-                                d2 = (pi - w.p[j]).norm_sqr()
-                                if d2 < best_d2:
-                                    best_d2 = d2
-                                    best_v = j
+                    bk = g.bucket(cc)
+                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                        if w.phase_s[kk] == CLOTH:
+                            j = g.sorted_id[kk]
+                            d2 = (pi - w.p[j]).norm_sqr()
+                            if d2 < best_d2:
+                                best_d2 = d2
+                                best_v = j
                 if best_v >= 0:
                     lv = best_v - self.first
                     best_dist = 1e9

@@ -39,7 +39,7 @@ def worker_neighbours(arch: str, n: int, method: str) -> dict:
     pos = ti.Vector.field(3, ti.f32, shape=n)
     pos.from_numpy(pts)
     count = ti.field(ti.i32, shape=n)
-    grid = NeighborGrid(n, (0, 0, 0), (side,) * 3, h)
+    grid = NeighborGrid(n, h)
 
     @ti.kernel
     def brute():
@@ -58,11 +58,10 @@ def worker_neighbours(arch: str, n: int, method: str) -> dict:
             c = 0
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                 cc = cell + off
-                if grid.valid(cc):
-                    cid = grid.cell_index(cc)
-                    for k in range(grid.cell_start[cid], grid.cell_start[cid + 1]):
-                        if (xi - pos[grid.sorted_id[k]]).norm_sqr() < h * h:
-                            c += 1
+                bk = grid.bucket(cc)
+                for k in range(grid.bucket_start[bk], grid.bucket_start[bk + 1]):
+                    if (xi - pos[grid.sorted_id[k]]).norm_sqr() < h * h:
+                        c += 1
             count[i] = c
 
     def run():

@@ -26,8 +26,7 @@ def main():
     pts = np.stack(np.meshgrid(g, g, g, indexing="ij"), -1).reshape(-1, 3)
     pts = pts[np.linalg.norm(pts, axis=1) < 0.08].astype(np.float32)
     target = (len(pts) * d ** 3 * 3 / (4 * np.pi)) ** (1 / 3)
-    rec = AnisotropicReconstructor(r, len(pts) + 16, (-0.3,) * 3, (0.3,) * 3, voxel=0.7 * r,
-                                   kernel_scale=DEFAULT_KERNEL)
+    rec = AnisotropicReconstructor(r, len(pts) + 16, voxel=0.7 * r, kernel_scale=DEFAULT_KERNEL)
     for iso in (DEFAULT_ISO - 0.1, DEFAULT_ISO, DEFAULT_ISO + 0.1):
         v, f, n = rec.reconstruct(pts, iso=iso)
         fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])

@@ -115,11 +115,10 @@ class FluidSolver:
                 c = g.cell_coord(xi)
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                     cc = c + off
-                    if g.valid(cc):
-                        cid = g.cell_index(cc)
-                        for kk in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                            if w.phase_s[kk] == RIGID:
-                                delta += self.W((xi - w.ps[kk]).norm_sqr())
+                    bk = g.bucket(cc)
+                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                        if w.phase_s[kk] == RIGID:
+                            delta += self.W((xi - w.ps[kk]).norm_sqr())
                 psi = self.rho0 / ti.max(delta, 1e-6 * self.rho0)
             self.psi_s[k] = psi
 
@@ -137,24 +136,23 @@ class FluidSolver:
                 c = g.cell_coord(xi)
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                     cc = c + off
-                    if g.valid(cc):
-                        cid = g.cell_index(cc)
-                        for kk in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                            r = xi - w.ps[kk]
-                            r2 = r.dot(r)
-                            if r2 < self.h2:
-                                if w.phase_s[kk] == FLUID:
-                                    rho += self.W(r2)
-                                    if kk != k:
-                                        gr = self.grad_w(r) / self.rho0
-                                        grad_i += gr
-                                        sum_g2 += gr.dot(gr)
-                                else:
-                                    psi = self.psi_s[kk]
-                                    rho += psi * self.W(r2)
-                                    gr = psi * self.grad_w(r) / self.rho0
+                    bk = g.bucket(cc)
+                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                        r = xi - w.ps[kk]
+                        r2 = r.dot(r)
+                        if r2 < self.h2:
+                            if w.phase_s[kk] == FLUID:
+                                rho += self.W(r2)
+                                if kk != k:
+                                    gr = self.grad_w(r) / self.rho0
                                     grad_i += gr
-                                    sum_g2 += w.w_s[kk] * gr.dot(gr)
+                                    sum_g2 += gr.dot(gr)
+                            else:
+                                psi = self.psi_s[kk]
+                                rho += psi * self.W(r2)
+                                gr = psi * self.grad_w(r) / self.rho0
+                                grad_i += gr
+                                sum_g2 += w.w_s[kk] * gr.dot(gr)
                 C = rho / self.rho0 - 1.0
                 if C < 0.0:  # under-dense (free surface / spray): no or weak (cohesive) correction
                     C *= self.cohesion
@@ -175,23 +173,22 @@ class FluidSolver:
                 c = g.cell_coord(xi)
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                     cc = c + off
-                    if g.valid(cc):
-                        cid = g.cell_index(cc)
-                        for kk in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                            if kk != k:
-                                r = xi - w.ps[kk]
-                                r2 = r.dot(r)
-                                if r2 < self.h2:
-                                    if ph == FLUID:
-                                        if w.phase_s[kk] == FLUID:
-                                            s_corr = 0.0
-                                            if ti.static(self.k_corr > 0.0):
-                                                s_corr = -self.k_corr * ti.pow(self.W(r2) / self.w_dq, self.n_corr)
-                                            acc += (lam_i + self.lam_s[kk] + s_corr) * self.grad_w(r)
-                                        else:
-                                            acc += self.psi_s[kk] * lam_i * self.grad_w(r)
-                                    elif w.phase_s[kk] == FLUID:
-                                        acc += self.lam_s[kk] * self.grad_w(r)
+                    bk = g.bucket(cc)
+                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                        if kk != k:
+                            r = xi - w.ps[kk]
+                            r2 = r.dot(r)
+                            if r2 < self.h2:
+                                if ph == FLUID:
+                                    if w.phase_s[kk] == FLUID:
+                                        s_corr = 0.0
+                                        if ti.static(self.k_corr > 0.0):
+                                            s_corr = -self.k_corr * ti.pow(self.W(r2) / self.w_dq, self.n_corr)
+                                        acc += (lam_i + self.lam_s[kk] + s_corr) * self.grad_w(r)
+                                    else:
+                                        acc += self.psi_s[kk] * lam_i * self.grad_w(r)
+                                elif w.phase_s[kk] == FLUID:
+                                    acc += self.lam_s[kk] * self.grad_w(r)
                 if ph == FLUID:
                     acc /= self.rho0
                 else:
@@ -210,11 +207,10 @@ class FluidSolver:
                 c = g.cell_coord(xi)
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                     cc = c + off
-                    if g.valid(cc):
-                        cid = g.cell_index(cc)
-                        for kk in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                            if kk != k and w.phase_s[kk] == FLUID:
-                                om += (w.vs[kk] - vi).cross(self.grad_w(xi - w.ps[kk]))
+                    bk = g.bucket(cc)
+                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                        if kk != k and w.phase_s[kk] == FLUID:
+                            om += (w.vs[kk] - vi).cross(self.grad_w(xi - w.ps[kk]))
                 om /= self.rho0
             self.omega_s[k] = om
 
@@ -231,15 +227,14 @@ class FluidSolver:
                 c = g.cell_coord(xi)
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                     cc = c + off
-                    if g.valid(cc):
-                        cid = g.cell_index(cc)
-                        for kk in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                            if kk != k and w.phase_s[kk] == FLUID:
-                                r = xi - w.ps[kk]
-                                r2 = r.dot(r)
-                                if r2 < self.h2:
-                                    eta += self.omega_s[kk].norm() * self.grad_w(r)
-                                    visc += (w.vs[kk] - vi) * self.W(r2)
+                    bk = g.bucket(cc)
+                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                        if kk != k and w.phase_s[kk] == FLUID:
+                            r = xi - w.ps[kk]
+                            r2 = r.dot(r)
+                            if r2 < self.h2:
+                                eta += self.omega_s[kk].norm() * self.grad_w(r)
+                                visc += (w.vs[kk] - vi) * self.W(r2)
                 force = ti.Vector([0.0, 0.0, 0.0])
                 if eta.norm() > 1e-9:
                     force = self.vort * eta.normalized().cross(self.omega_s[k])

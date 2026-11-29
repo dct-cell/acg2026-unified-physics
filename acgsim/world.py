@@ -3,7 +3,7 @@
 One substep (dt = 1 / (fps * substeps)), following Macklin et al. 2014 ("Unified Particle Physics"):
 
     predict      v += dt g,  p = x + dt v                   (all dynamic particles)
-    neighbours   counting-sort grid on p, gather per-particle data into cell order
+    neighbours   hashed grid (counting sort) on p, gather per-particle data into sorted order
     iterate      contacts -> colliders -> fluid density -> cloth (coloured GS) -> user attachments
                  -> shell -> shape matching
     velocities   v = (p - x) / dt,  then vorticity confinement + XSPH on the fluid
@@ -161,7 +161,7 @@ class World:
         self.pick_i = ti.field(ti.i32, shape=())
 
         # ---- solvers
-        self.grid = NeighborGrid(cap, prm.domain_min, prm.domain_max, 4.0 * self.radius)
+        self.grid = NeighborGrid(cap, 4.0 * self.radius)
         has_fluid = bool(scene.fluid_blocks) or bool(scene.emitters)
         self.fluid = FluidSolver(self) if has_fluid else None
         self.contacts = ContactSolver(self) if (scene.cloths or scene.rigids) else None

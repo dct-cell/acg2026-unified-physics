@@ -36,7 +36,7 @@ DEFAULT_SMOOTH = 8     # Taubin iterations
 
 @ti.data_oriented
 class AnisotropicReconstructor:
-    def __init__(self, radius: float, capacity: int, domain_min, domain_max, voxel: float,
+    def __init__(self, radius: float, capacity: int, voxel: float,
                  max_voxels: int = 200_000_000, smoothing: float = 0.9, k_r: float = 4.0,
                  k_n: float = 0.5, n_eps: int = 12, kernel_scale: float = 2.0):
         self.r = float(radius)
@@ -60,7 +60,7 @@ class AnisotropicReconstructor:
         self.detG = ti.field(ti.f32, shape=capacity)
         self.extent = ti.field(ti.f32, shape=capacity)
         self.phi = ti.field(ti.f32, shape=max_voxels)
-        self.grid = NeighborGrid(capacity, domain_min, domain_max, self.R)
+        self.grid = NeighborGrid(capacity, self.R)
         self.n = 0
 
     # ------------------------------------------------------------------ public
@@ -143,29 +143,27 @@ class AnisotropicReconstructor:
             c = g.cell_coord(xi)
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                 cc = c + off
-                if g.valid(cc):
-                    cid = g.cell_index(cc)
-                    for k in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                        j = g.sorted_id[k]
-                        d = (xi - self.x[j]).norm()
-                        if d < self.R:
-                            wt = 1.0 - (d / self.R) ** 3
-                            wsum += wt
-                            mean += wt * self.x[j]
-                            cnt += 1
+                bk = g.bucket(cc)
+                for k in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    j = g.sorted_id[k]
+                    d = (xi - self.x[j]).norm()
+                    if d < self.R:
+                        wt = 1.0 - (d / self.R) ** 3
+                        wsum += wt
+                        mean += wt * self.x[j]
+                        cnt += 1
             mean /= wsum
             cov = ti.Matrix.zero(ti.f32, 3, 3)
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                 cc = c + off
-                if g.valid(cc):
-                    cid = g.cell_index(cc)
-                    for k in range(g.cell_start[cid], g.cell_start[cid + 1]):
-                        j = g.sorted_id[k]
-                        d = (xi - self.x[j]).norm()
-                        if d < self.R:
-                            wt = 1.0 - (d / self.R) ** 3
-                            e = self.x[j] - mean
-                            cov += wt * e.outer_product(e)
+                bk = g.bucket(cc)
+                for k in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    j = g.sorted_id[k]
+                    d = (xi - self.x[j]).norm()
+                    if d < self.R:
+                        wt = 1.0 - (d / self.R) ** 3
+                        e = self.x[j] - mean
+                        cov += wt * e.outer_product(e)
             cov /= wsum
             self.xbar[i] = (1.0 - self.lam) * xi + self.lam * mean
 
@@ -321,8 +319,7 @@ def main():
         return
     cap = max(fluid_count(f) for f in files) + 1024
     r = meta["radius"]
-    rec = AnisotropicReconstructor(r, cap, meta["domain"]["min"], meta["domain"]["max"],
-                                   voxel=args.voxel * r, kernel_scale=args.kernel)
+    rec = AnisotropicReconstructor(r, cap, voxel=args.voxel * r, kernel_scale=args.kernel)
     for f in files:
         t0 = time.perf_counter()
         pos = np.load(f)["fluid_x"]
