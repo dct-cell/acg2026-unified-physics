@@ -33,6 +33,8 @@ def main():
         ((0.0, -(r0 + slope * 0.2 + t + 0.05), 0.2), 0.05 * cs, (0, -cs, -slope * cs)),  # outside the wall
         ((r1 + t / 2, 0.0, height + 0.02), 0.02, (0, 0, 1)),                   # on top of the rim
         ((0.0, 0.0, -0.01), -0.01, (0, 0, 1)),                                 # sunk into the floor
+        ((0.0, -(r0 + t + 0.02), -0.02), 0.02, (0, -1, 0)),                    # beside its base: no gap under it
+        ((0.1, 0.0, -0.05), -0.05, (0, 0, 1)),                                 # under the tub = inside the solid
     ]
     m = len(cases)
     pts = ti.Vector.field(3, ti.f32, shape=m)

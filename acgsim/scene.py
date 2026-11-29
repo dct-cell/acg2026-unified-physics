@@ -99,7 +99,7 @@ class Collider:
     b: tuple = (0.0, 0.0, 1.0)            # plane: normal | tank: half extents |
                                           # tub: inner radius at the floor, at the rim, rim height above the floor
     friction: float = 0.5                 # Coulomb friction for solids (fluid uses fluid_wall_friction)
-    thickness: float = 0.03               # tub: wall and floor thickness
+    thickness: float = 0.03               # tub: wall thickness
     name: str = "collider"
 
 

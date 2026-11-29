@@ -3,11 +3,12 @@
 Each particle closer than its radius r to a collider surface is projected out along the SDF
 normal, then Coulomb friction removes (part of) its tangential displacement in this substep.
 
-The tub is a solid of revolution: in the half-plane (rho, z) its cross-section is a sloped wall
-quad on a floor slab. Each piece's signed distance is the largest distance to its edge lines
-(exact on the faces, slightly conservative at corners), the union takes the smaller of the two,
-and the 2-D normal is turned back into 3-D along the radial direction. So water inside the tub,
-water over the rim and water splashed outside all see the right surface.
+The tub is a solid of revolution standing on the ground: in the half-plane (rho, z) its cross-section
+is a sloped wall on a floor, both reaching down into the ground, so nothing can slip underneath it.
+Each piece's signed distance is the largest distance to its edge lines (exact on the faces, slightly
+conservative at corners), the union takes the smaller of the two, and the 2-D normal is turned back
+into 3-D along the radial direction. So water inside the tub, water over the rim and water (or a dart)
+outside it all see the right surface.
 """
 
 import taichi as ti
@@ -59,14 +60,14 @@ class Colliders:
             if room[2] < dist and q[2] < 0:
                 dist = room[2]
                 n = ti.Vector([0.0, 0.0, 1.0])
-        elif self.kind[c] == TUB:  # a: floor centre, b: (inner radius at floor, at rim, rim height)
+        elif self.kind[c] == TUB:  # a: floor centre, b: (inner radius at floor, at rim, rim height above it)
             q = x - a
             rho = ti.sqrt(q[0] * q[0] + q[1] * q[1])
             t = self.thick[c]
             slope = (b[1] - b[0]) / b[2]
             cs = 1.0 / ti.sqrt(1.0 + slope * slope)
             r_in = b[0] + slope * q[2]
-            # wall: inner face (facing the axis), outer face, rim top, bottom
+            # wall: inner face (facing the axis), outer face, rim top
             dist = (r_in - rho) * cs
             n2 = ti.Vector([-cs, slope * cs])
             if (rho - r_in - t) * cs > dist:
@@ -75,15 +76,9 @@ class Colliders:
             if q[2] - b[2] > dist:
                 dist = q[2] - b[2]
                 n2 = ti.Vector([0.0, 1.0])
-            if -t - q[2] > dist:
-                dist = -t - q[2]
-                n2 = ti.Vector([0.0, -1.0])
-            # floor slab under the water: top, bottom, edge
+            # floor: top face and its outer edge, which continues down into the ground
             df = q[2]
             nf = ti.Vector([0.0, 1.0])
-            if -t - q[2] > df:
-                df = -t - q[2]
-                nf = ti.Vector([0.0, -1.0])
             if rho - b[0] - t > df:
                 df = rho - b[0] - t
                 nf = ti.Vector([1.0, 0.0])
