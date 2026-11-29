@@ -16,6 +16,8 @@ position-based solver, so every pair of materials interacts in both directions:
 | Fluid ↔ rigid | rigid particles are boundary samples of the fluid density (Akinci et al. 2012) → buoyancy and splashes | `acgsim/physics/fluid.py` |
 | Cloth ↔ fluid / rigid | leak-proof particle-vs-triangle contacts with Coulomb friction; cloth wetness | `acgsim/physics/thin_shell.py` |
 | Solid ↔ solid | particle contacts with position-based friction | `acgsim/physics/contact.py` |
+| Colliders | analytic signed distances: plane, open box, sloped tub of revolution | `acgsim/physics/colliders.py` |
+| GPU execution | one kernel per solver step (ordered top-level loops), no host–GPU sync per substep | `acgsim/` |
 | Rendering | anisotropic-kernel surface reconstruction (Yu & Turk 2013) on the GPU, Blender 4.2 Cycles | `render/` |
 | Interaction | real-time GGUI viewer: drag, puncture, throw, pour, reset | `scripts/live.py`, `viewer/` |
 
@@ -36,8 +38,20 @@ Rendering needs Blender 4.2 LTS (`BLENDER=/path/to/blender`, default `/Applicati
 
 # water surface meshes -> Cycles frames -> MP4 (60 Hz sim; step 1 = 2x slow motion at 30 fps)
 .venv/bin/python scripts/make_video.py out/backyard --timeline 0:390:2,390:480:1,480:600:2 \
-    --res 1920 1080 --samples 256 --out renders/backyard   # add --gpus 8 on a multi-GPU Linux box
-.venv/bin/python scripts/bench.py all            # benchmarks and figures (bench/)
+    --res 1920 1080 --samples 256 --out renders/backyard
+.venv/bin/python scripts/bench.py all            # benchmarks and figures -> bench/{results,figs}/<gpu name>/
+```
+
+On a multi-GPU Linux server (e.g. 8×A100; Taichi picks CUDA there by itself). The A100 has no RT cores,
+so Cycles renders with `--device CUDA`; `--gpus 8` runs one Blender per GPU:
+
+```bash
+rsync -a --exclude .venv --exclude out --exclude renders --exclude logs ./ server:acg-unified/
+uv sync && .venv/bin/python scripts/bench.py all          # CUDA numbers -> bench/results/nvidia-a100-.../
+.venv/bin/python scripts/sim.py scenes/balloon.py --frames 640 --out out/balloon
+BLENDER=/path/to/blender-4.2/blender .venv/bin/python scripts/make_video.py out/balloon \
+    --timeline 96:130:2,130:200:1,200:350:2,350:460:1,460:640:2 \
+    --res 1920 1080 --samples 256 --gpus 8 --device CUDA --out renders/balloon_final
 ```
 
 ```bash
@@ -52,7 +66,7 @@ Scenes (`scenes/*.py`) are plain Python: objects, materials, scripted events and
 | Scene | Shows |
 |---|---|
 | `backyard` | watering can fills a hammock, rubber ducks float, a corner slips and the water cascades onto the deck |
-| `balloon` | a dart pops a hanging water balloon in 16× slow motion; the water keeps the balloon's shape |
+| `balloon` | a dart pops a hanging water balloon in 16× slow motion; the water keeps the balloon's shape, then falls into a wooden tub (crater, crown, Worthington jet) |
 | `hammock` | minimal fluid ↔ cloth test |
 | `floaters` | wood / foam float, steel sinks (rigid ↔ fluid) |
 | `dam_break` | fluid only |
@@ -60,8 +74,9 @@ Scenes (`scenes/*.py`) are plain Python: objects, materials, scripted events and
 ## Tests
 
 ```bash
-.venv/bin/python tests/test_grid.py              # prefix scan + neighbour grid vs brute force
+.venv/bin/python tests/test_grid.py              # prefix scan, hash, hashed grid vs brute force
 .venv/bin/python tests/test_cloth.py             # one-kernel cloth colouring == one launch per colour
+.venv/bin/python tests/test_colliders.py         # signed distances and normals of the tub collider
 .venv/bin/python tests/check_shell_contact.py    # water and a heavy box held by a pinned sheet (--particles-only: baseline)
 .venv/bin/python tests/check_reconstruction.py   # reconstructed surface: orientation and volume
 ```

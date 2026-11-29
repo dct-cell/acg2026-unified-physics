@@ -7,7 +7,8 @@ The timeline lists which simulation frames go into the video, in order. Renderin
 60 Hz frame and playing at 30 fps is real time; rendering every frame is a 2x slow motion.
 Finished meshes and images are reused, so an interrupted run can simply be restarted.
 
-On a multi-GPU Linux machine, --gpus 8 --device OPTIX renders with one Blender per GPU.
+On a multi-GPU Linux machine, --gpus 8 renders with one Blender per GPU (--device CUDA; OPTIX only
+pays off on GPUs with RT cores, which e.g. the A100 does not have).
 """
 
 import argparse
@@ -64,7 +65,7 @@ def main():
     ap.add_argument("--out", required=True, help="directory for the PNG frames; the MP4 is written next to it")
     ap.add_argument("--remesh", action="store_true", help="rebuild water meshes even if they exist")
     ap.add_argument("--gpus", type=int, default=1, help="parallel Blender processes, one per GPU")
-    ap.add_argument("--device", default="METAL" if platform.system() == "Darwin" else "OPTIX")
+    ap.add_argument("--device", default="METAL" if platform.system() == "Darwin" else "CUDA")
     args = ap.parse_args()
 
     py = sys.executable
