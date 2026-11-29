@@ -23,7 +23,7 @@ CHUNK = 64
 
 @ti.data_oriented
 class RigidSolver:
-    def __init__(self, world, bodies, offsets, inv_masses):
+    def __init__(self, world, bodies, offsets):
         self.world = world
         self.n_bodies = len(bodies)
         nb = self.n_bodies
@@ -35,7 +35,6 @@ class RigidSolver:
         self.n_chunks = len(chunks)
         self.chunk = ti.Vector.field(3, ti.i32, shape=self.n_chunks)  # start, end, body
         self.chunk.from_numpy(np.asarray(chunks, np.int32))
-        self.mass = ti.field(ti.f32, shape=nb)
         self.active_mass = ti.field(ti.f32, shape=nb)  # mass of the particles that are not held
         self.com = ti.Vector.field(3, ti.f32, shape=nb)
         self.com_acc = ti.Vector.field(3, ti.f32, shape=nb)
@@ -46,17 +45,13 @@ class RigidSolver:
         self.sharp.from_numpy(np.array([b.sharp for b in bodies], np.int32))
 
         rq = np.zeros((world.capacity, 3), np.float32)
-        masses = np.zeros(nb, np.float32)
         for b, (body, (off, n)) in enumerate(zip(bodies, self.ranges)):
             q = np.asarray(body.local_points, np.float64)
             q = q - q.mean(axis=0)
             rq[off:off + n] = q
-            w = inv_masses[off:off + n]
-            masses[b] = float(np.sum(1.0 / w)) if np.all(w > 0) else 0.0
             self.R[b] = np.asarray(body.rotation, np.float32).tolist()
             self.com[b] = list(body.position)
         self.rq.from_numpy(rq)
-        self.mass.from_numpy(masses)
 
     def project(self):
         self._project()

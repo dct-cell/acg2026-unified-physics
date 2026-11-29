@@ -167,7 +167,7 @@ class World:
         self.contacts = ContactSolver(self) if (scene.cloths or scene.rigids) else None
         self.colliders = Colliders(self, scene.colliders)
         self.cloth = ClothSolver(self, scene.cloths, self.cloth_offsets) if scene.cloths else None
-        self.rigid = RigidSolver(self, scene.rigids, self.rigid_offsets, self.w_free) if scene.rigids else None
+        self.rigid = RigidSolver(self, scene.rigids, self.rigid_offsets) if scene.rigids else None
         self.shell = (ShellContact(self, self.cloth)
                       if self.cloth is not None and (has_fluid or scene.rigids) else None)
         if self.contacts is not None:
