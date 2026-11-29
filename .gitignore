@@ -9,23 +9,16 @@ out/
 renders/
 *.blend1
 
-# Reference material from other projects (do not commit)
-notes/baseline_frames/
+# Personal documents: reports, study guide, notes (kept locally, never committed)
+report/
+docs/
+notes/
+PLAN.md
 
-# Downloaded third-party assets (re-fetch with scripts/fetch_assets.py)
+# Third-party and generated assets (scripts/fetch_assets.py, scripts/make_dart.py)
 assets/hdri/
 assets/textures/
 assets/models/
-
-# LaTeX build artifacts
-*.aux
-*.bbl
-*.blg
-*.fdb_latexmk
-*.fls
-*.log
-*.out
-*.synctex.gz
 
 # OS / IDE
 .DS_Store
