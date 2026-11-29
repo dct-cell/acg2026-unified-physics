@@ -31,7 +31,7 @@ def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.
     prm = SimParams(
         radius=radius,
         fps=60,
-        substeps=16,
+        substeps=max(16, round(16 * 0.0045 / radius)),  # finer particles: smaller steps (motion < r per substep)
         iterations=2,
         domain_min=(-2.4, -2.4, -0.02),
         domain_max=(2.4, 2.4, 2.0),
@@ -72,7 +72,7 @@ def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.
     direction = tilt @ spout_model
     sc.add_emitter(Emitter(center=tuple(rose_world + 0.012 * direction), direction=tuple(direction),
                            radius=0.028, speed=1.5, start=pour_start, stop=pour_stop, spread_deg=4.0),
-                   capacity=40_000)
+                   capacity=round(40_000 * (0.0045 / radius) ** 3))  # ~1.8 pours: room to pour more live
 
     rng = np.random.default_rng(7)
     drops = [(0.02, -0.06, 1.75, 2.4), (0.13, 0.08, 1.8, 3.1), (-0.1, -0.12, 1.85, 3.8)]
