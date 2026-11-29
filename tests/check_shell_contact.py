@@ -1,7 +1,9 @@
 """Check: a pinned sheet holds a resting block of water and a dropped rigid body (no tunnelling).
 
-Run:  .venv/bin/python tests/check_shell_contact.py
+Run:  .venv/bin/python tests/check_shell_contact.py [--particles-only] [--snap image.png]
 Prints how much water leaked below the sheet and whether the rigid box stayed on top.
+--particles-only disables the triangle contact (cloth then only collides through its particles),
+the baseline that the triangle contact is compared against in the report.
 """
 
 import sys
@@ -18,7 +20,7 @@ from acgsim.scene import CLOTH, FLUID, PLANE, Cloth, Collider, Scene, SimParams 
 from acgsim.world import World  # noqa: E402
 
 
-def main(frames: int = 90):
+def main(frames: int = 90, particles_only: bool = False, snap: str = ""):
     r = 0.006
     prm = SimParams(radius=r, fps=60, substeps=16, iterations=2,
                     domain_min=(-0.7, -0.7, -0.05), domain_max=(0.7, 0.7, 1.6))
@@ -30,8 +32,15 @@ def main(frames: int = 90):
     sc.add_fluid_box((-0.2, -0.2, 0.63), (0.2, 0.2, 0.83))
     sc.add_rigid(box_rigid((0.05, 0.05, 0.05), 2 * r, density=2000, position=(0.25, 0.25, 1.4)))
     w = World(sc)
+    if particles_only:
+        w.shell = None
+        w.contacts.skip_shell_pairs = False
     for _ in range(frames):
         w.step_frame()
+    if snap:
+        from viewer.snapshot import Snapshotter
+
+        Snapshotter(w, {"pos": (1.25, -1.25, 0.75), "look": (0.0, 0.0, 0.3)}, res=(960, 720)).save(snap)
     x = w.x.to_numpy()[: w.n]
     ph = w.phase.to_numpy()[: w.n]
     sheet_min = x[ph == CLOTH][:, 2].min()
@@ -43,4 +52,5 @@ def main(frames: int = 90):
 
 
 if __name__ == "__main__":
-    main()
+    main(particles_only="--particles-only" in sys.argv,
+         snap=sys.argv[sys.argv.index("--snap") + 1] if "--snap" in sys.argv else "")

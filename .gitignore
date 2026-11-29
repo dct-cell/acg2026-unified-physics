@@ -12,7 +12,7 @@ renders/
 # Reference material from other projects (do not commit)
 notes/baseline_frames/
 
-# Downloaded third-party assets (re-fetch with scripts/fetch_assets.sh)
+# Downloaded third-party assets (re-fetch with scripts/fetch_assets.py)
 assets/hdri/
 assets/textures/
 assets/models/
