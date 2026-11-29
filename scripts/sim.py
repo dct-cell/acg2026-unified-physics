@@ -1,0 +1,89 @@
+"""Run a scene headless, optionally exporting frames and GGUI snapshots.
+
+    python scripts/sim.py scenes/dam_break.py --frames 120 --out out/dam_break --snap 20
+    python scripts/sim.py scenes/backyard.py --frames 0 --out out/backyard   # only refresh scene.json
+"""
+
+import argparse
+import importlib.util
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def load_scene_module(path: str):
+    spec = importlib.util.spec_from_file_location("scene_module", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("scene")
+    ap.add_argument("--frames", type=int, default=120)
+    ap.add_argument("--out", type=str, default=None, help="export frames (npz) to this directory")
+    ap.add_argument("--snap", type=int, default=0, help="save a GGUI snapshot every N frames")
+    ap.add_argument("--arch", default="gpu")
+    ap.add_argument("--cpu-threads", type=int, default=0)
+    ap.add_argument("--set", nargs="*", default=[], help="scene build kwargs, e.g. radius=0.004")
+    args = ap.parse_args()
+
+    from acgsim import ti_setup
+
+    ti_setup.init(args.arch, args.cpu_threads)
+    from acgsim.world import World
+
+    kwargs = {}
+    for kv in args.set:
+        k, v = kv.split("=", 1)
+        kwargs[k] = json.loads(v)
+    mod = load_scene_module(args.scene)
+    scene = mod.build(**kwargs)
+    t0 = time.perf_counter()
+    world = World(scene)
+    print(f"[sim] {scene.name}: {world.n} particles (capacity {world.capacity}), grid {world.grid.dims_py}, "
+          f"setup {time.perf_counter() - t0:.2f}s")
+    if world.fluid is not None:
+        f = world.fluid
+        print(f"[sim] rho0={f.rho0:.4g} rest-neighbours={f.n_rest} eps={f.eps:.3g}")
+
+    out = Path(args.out) if args.out else None
+    if out:
+        (out / "frames").mkdir(parents=True, exist_ok=True)
+        (out / "scene.json").write_text(json.dumps(world.static_metadata()))
+    viewer = None
+    if args.snap:
+        from viewer.snapshot import Snapshotter
+
+        viewer = Snapshotter(world, scene.render.get("preview_camera"))
+        (Path(args.out or f"out/{scene.name}") / "snaps").mkdir(parents=True, exist_ok=True)
+
+    import taichi as ti
+
+    t_sim = 0.0
+    for fr in range(args.frames):
+        t1 = time.perf_counter()
+        world.step_frame()
+        ti.sync()
+        t_sim += time.perf_counter() - t1
+        if out:
+            np.savez_compressed(out / "frames" / f"{fr:05d}.npz", **world.export_frame())
+        if viewer and (fr % args.snap == 0 or fr == args.frames - 1):
+            viewer.save(Path(args.out or f"out/{scene.name}") / "snaps" / f"{fr:05d}.png")
+        if fr % 20 == 0 or fr == args.frames - 1:
+            v = world.v.to_numpy()[: world.n]
+            print(f"[sim] frame {fr:4d}  n={world.n:7d}  max|v|={np.linalg.norm(v, axis=1).max():6.2f} m/s  "
+                  f"avg {1000 * t_sim / (fr + 1):7.1f} ms/frame")
+    if args.frames:
+        print(f"[sim] done: {args.frames} frames in {t_sim:.1f}s ({1000 * t_sim / args.frames:.1f} ms/frame)")
+
+
+if __name__ == "__main__":
+    main()
