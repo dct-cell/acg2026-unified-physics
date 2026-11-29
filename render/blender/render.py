@@ -33,10 +33,13 @@ DEFAULTS = {
     "floor": None,                    # {"texture", "scale", "size", "z"}
     "camera": {"location": (2.0, -2.0, 1.2), "target": (0.0, 0.0, 0.3), "lens": 40.0, "fstop": 0.0},
     "camera_keys": None,              # [{"frame", "location", "target", "lens"}], smoothly interpolated
-    "cloth": {"texture": "fabric_pattern_07", "tint": None, "uv_scale": 3.0, "sheen": 0.5,
+    "cloth": {"style": "fabric",      # "fabric" (texture below) or "latex" (plain glossy rubber in "color")
+              "texture": "fabric_pattern_07", "tint": None, "uv_scale": 3.0, "sheen": 0.5,
               "roughness": None, "thickness": 0.003, "wet_darken": 0.0, "translucency": 0.0,
-              "stripes": None, "stripe_repeats": 3.0},
+              "stripes": None, "stripe_repeats": 3.0, "color": (0.8, 0.05, 0.03)},
     "posts": [],                      # [[x, y, top_z], ...] wooden posts holding pinned corners
+    "strings": [],                    # [{"bottom", "top", "radius", "knot"}] twine a cloth hangs from;
+                                      # "knot" > 0 adds a lump of the cloth's material at the bottom
     "post_texture": "wood_planks_grey",
     "glass_tank": False,              # render the collider named "tank" as a glass aquarium
     "water": {"absorption": (0.8, 0.95, 1.0), "density": 2.0},
@@ -324,7 +327,37 @@ def textured(name, tex_dir, uv_scale=1.0, tint=None, roughness=None, box=False):
     return mat
 
 
+def add_translucency(mat, color, amount):
+    """Mix a translucent lobe into the material's BSDF: thin sheets glow when lit from behind."""
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    trans = nt.nodes.new("ShaderNodeBsdfTranslucent")
+    if isinstance(color, tuple):
+        trans.inputs["Color"].default_value = (*color, 1.0)
+    else:
+        nt.links.new(color, trans.inputs["Color"])
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    mix.inputs["Fac"].default_value = amount
+    nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(trans.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], nt.nodes["Material Output"].inputs["Surface"])
+
+
 def cloth_material(c):
+    if c["style"] == "latex":
+        return latex_material(c)
+    return fabric_material(c)
+
+
+def latex_material(c):
+    """Stretched rubber: saturated, glossy (clear coat) and slightly translucent."""
+    mat = principled("Latex", color=c["color"], roughness=c["roughness"] or 0.35,
+                     **{"Coat Weight": 0.5, "Coat Roughness": 0.08})
+    add_translucency(mat, tuple(c["color"]), c["translucency"])
+    return mat
+
+
+def fabric_material(c):
     """Fabric: weave from a texture (bump / roughness), colour from the texture or procedural stripes,
     a little translucency for backlight, and a 'wet' vertex attribute that darkens it and adds a coat."""
     mat = textured("Cloth", c["texture"], uv_scale=c["uv_scale"], tint=c["tint"], roughness=c["roughness"])
@@ -383,15 +416,8 @@ def cloth_material(c):
         nt.links.new(wet.outputs["Fac"], coat.inputs[0])
         nt.links.new(coat.outputs["Value"], bsdf.inputs["Coat Weight"])
         bsdf.inputs["Coat Roughness"].default_value = 0.15
-    if c.get("translucency", 0.0) > 0.0:  # thin fabric glows when the sun is behind it
-        trans = nt.nodes.new("ShaderNodeBsdfTranslucent")
-        nt.links.new(color, trans.inputs["Color"])
-        mix = nt.nodes.new("ShaderNodeMixShader")
-        mix.inputs["Fac"].default_value = c["translucency"]
-        out = nt.nodes["Material Output"]
-        nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
-        nt.links.new(trans.outputs["BSDF"], mix.inputs[2])
-        nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    if c["translucency"] > 0.0:
+        add_translucency(mat, color, c["translucency"])
     return mat
 
 
@@ -465,6 +491,26 @@ def add_posts(cfg):
         bev.width = 0.006
         bev.segments = 3
         post.data.materials.append(wood)
+
+
+def add_strings(cfg):
+    """Twine from `bottom` up to `top` (a cylinder), optionally with a knot of the cloth's material."""
+    twine = principled("Twine", color=(0.62, 0.52, 0.38), roughness=0.85, **{"Sheen Weight": 0.4})
+    for k, st in enumerate(cfg["strings"]):
+        a, b = Vector(st["bottom"]), Vector(st["top"])
+        bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=st["radius"], depth=(b - a).length,
+                                            location=(a + b) / 2)
+        obj = bpy.context.active_object
+        obj.name = f"String{k}"
+        obj.rotation_euler = (b - a).to_track_quat("Z", "Y").to_euler()
+        obj.data.materials.append(twine)
+        if st.get("knot", 0.0) > 0.0:
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=st["knot"], location=a, segments=24, ring_count=12)
+            knot = bpy.context.active_object
+            knot.name = f"Knot{k}"
+            knot.scale = (1.0, 1.0, 1.3)
+            bpy.ops.object.shade_smooth()
+            knot.data.materials.append(cloth_material(cfg["cloth"]))
 
 
 def add_glass_tank(meta):
@@ -580,6 +626,7 @@ def main():
     camera = CameraRig(cfg)
     add_floor(cfg)
     add_posts(cfg)
+    add_strings(cfg)
     if cfg["glass_tank"]:
         add_glass_tank(meta)
     for k, prop in enumerate(cfg["props"]):
