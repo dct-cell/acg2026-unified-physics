@@ -60,20 +60,14 @@ class NeighborGrid:
         self.bucket_of = ti.field(ti.i32, shape=self.capacity)
         self.rank = ti.field(ti.i32, shape=self.capacity)
         self.sorted_id = ti.field(ti.i32, shape=self.capacity)
-        self.scan = ExclusiveScan(self.n_buckets + 1)
+        self.scan = ExclusiveScan(self.bucket_start)
 
     # ------------------------------------------------------------------ host API
     def build(self, pos, n: int, active=None) -> None:
         """Sort particles 0..n-1 of the vec3 field `pos` into buckets (active == 0: not found by queries)."""
         self._bin(pos, active, int(n))
-        self.scan.run(self.bucket_start)
+        self.scan.run()
         self._scatter(int(n))
-
-    @ti.kernel
-    def gather(self, src: ti.template(), dst: ti.template(), n: ti.i32):
-        """dst[k] = src[sorted_id[k]]: copy per-particle data into sorted order."""
-        for k in range(n):
-            dst[k] = src[self.sorted_id[k]]
 
     def memory_mb(self) -> float:
         return (4 * (self.n_buckets + 1) + 12 * self.capacity) / 1e6

@@ -1,15 +1,16 @@
-"""Parallel exclusive prefix sum (scan) for i32 fields.
+"""Parallel exclusive prefix sum (scan) of an i32 field, in one kernel launch.
 
 Taichi has no portable scan primitive on Metal, so we implement a blocked scan:
 
-    level 0:  split the array into chunks of CHUNK elements. One GPU thread scans one
-              chunk serially (exclusive) and writes the chunk total into `sums`.
-    level 1+: `sums` is scanned recursively with the same procedure.
-    finally:  every element adds the scanned total of the chunks before it.
+    up:    split the array into chunks of CHUNK elements. One GPU thread scans one chunk
+           serially (exclusive) and writes the chunk total into the next level's array,
+           which is scanned the same way, until a single chunk remains.
+    down:  from the coarsest level back to the data, every element adds the scanned total
+           of the chunks before it.
 
-Work is O(n) and the recursion depth is log_CHUNK(n) (3 levels for ~16M elements).
+Work is O(n) and there are log_CHUNK(n) levels (3 for ~16M elements). The levels are unrolled
+with ti.static: top-level loops of a kernel run one after another, so one launch does it all.
 """
-
 
 import taichi as ti
 
@@ -18,41 +19,29 @@ CHUNK = 256
 
 @ti.data_oriented
 class ExclusiveScan:
-    def __init__(self, n: int):
-        self.n = n
-        self.levels = []  # (input size, field holding the chunk totals of that input)
-        size = n
+    def __init__(self, data):
+        """data: the i32 field that run() scans in place."""
+        self.levels = []  # (array, field receiving its chunk totals)
+        arr = data
         while True:
-            n_chunks = (size + CHUNK - 1) // CHUNK
-            self.levels.append((size, ti.field(ti.i32, shape=n_chunks)))
-            if n_chunks == 1:
+            sums = ti.field(ti.i32, shape=(arr.shape[0] + CHUNK - 1) // CHUNK)
+            self.levels.append((arr, sums))
+            if sums.shape[0] == 1:
                 break
-            size = n_chunks
-
-    def run(self, data) -> None:
-        """In-place exclusive scan of data[0:n]."""
-        self._scan(data, 0)
-
-    def _scan(self, arr, level: int) -> None:
-        size, sums = self.levels[level]
-        self._chunk_scan(arr, sums, size)
-        if sums.shape[0] > 1:
-            self._scan(sums, level + 1)
-            self._add_chunk_offsets(arr, sums, size)
+            arr = sums
 
     @ti.kernel
-    def _chunk_scan(self, arr: ti.template(), sums: ti.template(), size: ti.i32):
-        n_chunks = (size + CHUNK - 1) // CHUNK
-        for b in range(n_chunks):
-            acc = 0
-            end = ti.min((b + 1) * CHUNK, size)
-            for t in range(b * CHUNK, end):
-                value = arr[t]
-                arr[t] = acc
-                acc += value
-            sums[b] = acc
-
-    @ti.kernel
-    def _add_chunk_offsets(self, arr: ti.template(), sums: ti.template(), size: ti.i32):
-        for t in range(size):
-            arr[t] += sums[t // CHUNK]
+    def run(self):
+        for lv in ti.static(range(len(self.levels))):
+            arr, sums = ti.static(self.levels[lv])
+            for b in range(sums.shape[0]):
+                acc = 0
+                for t in range(b * CHUNK, ti.min((b + 1) * CHUNK, arr.shape[0])):
+                    value = arr[t]
+                    arr[t] = acc
+                    acc += value
+                sums[b] = acc
+        for lv in ti.static(range(len(self.levels) - 2, -1, -1)):
+            arr, sums = ti.static(self.levels[lv])
+            for t in range(arr.shape[0]):
+                arr[t] += sums[t // CHUNK]

@@ -197,16 +197,11 @@ class ClothSolver:
         self.c_lambda.fill(0.0)
 
     def solve(self, dt: float):
-        inv_dt2 = 1.0 / (dt * dt)
-        for _ in range(self.world.params.cloth_iterations):
-            self._solve_colors(inv_dt2)
-        if self.lra:
-            self._long_range()
+        self._solve(1.0 / (dt * dt))
 
     def tear(self):
         if self.breakable:
-            self._find_breaks()
-            self._apply_breaks()
+            self._tear()
 
     def puncture(self, center, radius: float):
         self._puncture(ti.math.vec3(*center), float(radius))
@@ -222,10 +217,22 @@ class ClothSolver:
         return self.c_alive[e[0]] * self.c_alive[e[1]] * self.c_alive[e[2]]
 
     @ti.kernel
-    def _solve_colors(self, inv_dt2: ti.f32):
-        for k in ti.static(range(self.n_colors)):
-            for c in range(self.color_ranges[k][0], self.color_ranges[k][1]):
-                self._project(c, inv_dt2)
+    def _solve(self, inv_dt2: ti.f32):
+        """cloth_iterations Gauss-Seidel sweeps over the colours, then the long-range attachments."""
+        w = self.world
+        for _ in ti.static(range(w.params.cloth_iterations)):
+            for k in ti.static(range(self.n_colors)):
+                for c in range(self.color_ranges[k][0], self.color_ranges[k][1]):
+                    self._project(c, inv_dt2)
+        for a in ti.static(range(len(self.lra))):  # one loop per anchor: a vertex is written once per loop
+            verts, anchor, d0, n = ti.static(self.lra[a])
+            for k in range(n):
+                v = verts[k]
+                if w.w[anchor] == 0.0 and w.w[v] > 0.0:
+                    d = w.p[v] - w.p[anchor]
+                    L = d.norm()
+                    if L > d0[k]:
+                        w.p[v] -= (L - d0[k]) * d / L
 
     @ti.func
     def _project(self, c, inv_dt2):
@@ -248,20 +255,8 @@ class ClothSolver:
                     w.p[b] -= wb * dl * n
 
     @ti.kernel
-    def _long_range(self):
-        w = self.world
-        for a in ti.static(range(len(self.lra))):  # one loop per anchor: a vertex is written once per loop
-            verts, anchor, d0, n = ti.static(self.lra[a])
-            for k in range(n):
-                v = verts[k]
-                if w.w[anchor] == 0.0 and w.w[v] > 0.0:
-                    d = w.p[v] - w.p[anchor]
-                    L = d.norm()
-                    if L > d0[k]:
-                        w.p[v] -= (L - d0[k]) * d / L
-
-    @ti.kernel
-    def _find_breaks(self):
+    def _tear(self):
+        """Decide all breaks first, then apply them: a crack grows one edge per substep."""
         w = self.world
         for c in range(self.n_constraints):
             self.c_break[c] = 0
@@ -275,9 +270,6 @@ class ClothSolver:
                 b = self.c_ij[c][1]
                 if (w.p[a] - w.p[b]).norm() > (1.0 + limit) * self.c_rest[c]:
                     self.c_break[c] = 1
-
-    @ti.kernel
-    def _apply_breaks(self):
         for c in range(self.n_constraints):
             if self.c_break[c] == 1:
                 self.c_alive[c] = 0

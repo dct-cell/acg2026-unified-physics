@@ -24,7 +24,7 @@ def test_scan():
         data = rng.integers(0, 9, size=n).astype(np.int32)
         f = ti.field(ti.i32, shape=n)
         f.from_numpy(data)
-        ExclusiveScan(n).run(f)
+        ExclusiveScan(f).run()
         expect = np.concatenate([[0], np.cumsum(data)[:-1]]).astype(np.int32)
         assert np.array_equal(f.to_numpy(), expect), f"scan mismatch for n={n}"
     print("scan ok")
@@ -103,8 +103,7 @@ def test_grid():
                 c = grid.cell_coord(xi)
                 m = 0
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = grid.bucket(cc)
+                    bk = grid.bucket(c + off)
                     for k in range(grid.bucket_start[bk], grid.bucket_start[bk + 1]):
                         if (xi - cur[grid.sorted_id[k]]).norm_sqr() < h * h:
                             m += 1

@@ -64,10 +64,6 @@ class ShellContact:
         self.ccnt = ti.field(ti.i32, shape=self.n_verts)
         self.wet = ti.field(ti.f32, shape=self.n_verts)
 
-    def solve(self):
-        self._collide()
-        self._apply()
-
     def dry(self, dt: float):
         self._dry(math.exp(-self.dry_rate * dt))
 
@@ -75,48 +71,59 @@ class ShellContact:
         return self.wet.to_numpy()
 
     @ti.kernel
-    def _collide(self):
+    def solve(self):
+        """Clear the vertex corrections, collide every fluid / rigid particle, then apply both sides."""
         w = self.world
-        g = w.grid
         for v in range(self.n_verts):
             self.cdp[v] = ti.Vector([0.0, 0.0, 0.0])
             self.ccnt[v] = 0
         for k in range(w.n_particles[None]):
-            i = g.sorted_id[k]
-            w.dp[i] = ti.Vector([0.0, 0.0, 0.0])
-            ph = w.phase_s[k]
-            if (ph == FLUID or ph == RIGID) and w.w[i] > 0.0:
-                pi = w.p[i]
-                best_d2 = 4.0 * self.tau * self.tau
-                best_v = -1
-                c = g.cell_coord(w.ps[k])
-                for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
-                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
-                        if w.phase_s[kk] == CLOTH:
-                            j = g.sorted_id[kk]
-                            d2 = (pi - w.p[j]).norm_sqr()
-                            if d2 < best_d2:
-                                best_d2 = d2
-                                best_v = j
-                if best_v >= 0:
-                    lv = best_v - self.first
-                    best_dist = 1e9
-                    best_t = -1
-                    best_q = pi
-                    for r in range(self.ring_start[lv], self.ring_start[lv + 1]):
-                        t = self.ring[r]
-                        if self.cloth.tri_alive(t) == 1:
-                            a, b, cc_ = self.tri[t][0], self.tri[t][1], self.tri[t][2]
-                            q = closest_point_triangle(pi, w.p[a], w.p[b], w.p[cc_])
-                            dist = (pi - q).norm()
-                            if dist < best_dist:
-                                best_dist = dist
-                                best_t = t
-                                best_q = q
-                    if best_t >= 0 and best_dist < 2.0 * self.tau:
-                        self._resolve(i, best_t, best_q, ph == FLUID)
+            self._collide(k)
+        for i in range(w.n_particles[None]):
+            if w.phase[i] == FLUID or w.phase[i] == RIGID:
+                w.p[i] += w.dp[i]
+        for v in range(self.n_verts):
+            if self.ccnt[v] > 0:
+                w.p[self.first + v] += self.cdp[v] / ti.cast(self.ccnt[v], ti.f32)
+
+    @ti.func
+    def _collide(self, k):
+        w = self.world
+        g = w.grid
+        i = g.sorted_id[k]
+        w.dp[i] = ti.Vector([0.0, 0.0, 0.0])
+        ph = w.phase_s[k]
+        if (ph == FLUID or ph == RIGID) and w.w[i] > 0.0:
+            pi = w.p[i]
+            best_d2 = 4.0 * self.tau * self.tau
+            best_v = -1
+            c = g.cell_coord(w.ps[k])
+            for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
+                bk = g.bucket(c + off)
+                for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    if w.phase_s[kk] == CLOTH:
+                        j = g.sorted_id[kk]
+                        d2 = (pi - w.p[j]).norm_sqr()
+                        if d2 < best_d2:
+                            best_d2 = d2
+                            best_v = j
+            if best_v >= 0:
+                lv = best_v - self.first
+                best_dist = 1e9
+                best_t = -1
+                best_q = pi
+                for r in range(self.ring_start[lv], self.ring_start[lv + 1]):
+                    t = self.ring[r]
+                    if self.cloth.tri_alive(t) == 1:
+                        a, b, cc_ = self.tri[t][0], self.tri[t][1], self.tri[t][2]
+                        q = closest_point_triangle(pi, w.p[a], w.p[b], w.p[cc_])
+                        dist = (pi - q).norm()
+                        if dist < best_dist:
+                            best_dist = dist
+                            best_t = t
+                            best_q = q
+                if best_t >= 0 and best_dist < 2.0 * self.tau:
+                    self._resolve(i, best_t, best_q, ph == FLUID)
 
     @ti.func
     def _resolve(self, i, t, q, is_fluid):
@@ -176,16 +183,6 @@ class ShellContact:
             w = self.world
             res = w.phase[i] == RIGID and w.rigid.sharp[w.group[i]] == 1
         return res
-
-    @ti.kernel
-    def _apply(self):
-        w = self.world
-        for i in range(w.n_particles[None]):
-            if w.phase[i] == FLUID or w.phase[i] == RIGID:
-                w.p[i] += w.dp[i]
-        for v in range(self.n_verts):
-            if self.ccnt[v] > 0:
-                w.p[self.first + v] += self.cdp[v] / ti.cast(self.ccnt[v], ti.f32)
 
     @ti.kernel
     def _dry(self, factor: ti.f32):

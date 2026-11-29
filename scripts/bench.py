@@ -57,8 +57,7 @@ def worker_neighbours(arch: str, n: int, method: str) -> dict:
             cell = grid.cell_coord(xi)
             c = 0
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                cc = cell + off
-                bk = grid.bucket(cc)
+                bk = grid.bucket(cell + off)
                 for k in range(grid.bucket_start[bk], grid.bucket_start[bk + 1]):
                     if (xi - pos[grid.sorted_id[k]]).norm_sqr() < h * h:
                         c += 1

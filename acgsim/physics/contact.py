@@ -39,65 +39,74 @@ class ContactSolver:
         self.skip_shell_pairs = False  # True when ShellContact handles cloth-fluid and cloth-rigid pairs
 
     def solve(self):
-        self._contacts(self.skip_shell_pairs)
-        self.world.apply_dp_averaged(self.sor)
+        self._solve(self.skip_shell_pairs)
 
     @ti.kernel
-    def _contacts(self, skip_shell_pairs: ti.template()):
+    def _solve(self, skip_shell_pairs: ti.template()):
+        """Gather predicted positions, find all contact corrections, apply their average (Jacobi)."""
+        w = self.world
+        for k in range(w.n_particles[None]):
+            w.ps[k] = w.p[w.grid.sorted_id[k]]
+        for k in range(w.n_particles[None]):
+            self._contacts(k, skip_shell_pairs)
+        for i in range(w.n_particles[None]):
+            if w.dcount[i] > 0:
+                w.p[i] += self.sor * w.dp[i] / ti.cast(w.dcount[i], ti.f32)
+
+    @ti.func
+    def _contacts(self, k, skip_shell_pairs: ti.template()):
         w = self.world
         g = w.grid
-        for k in range(w.n_particles[None]):
-            i = g.sorted_id[k]
-            acc = ti.Vector([0.0, 0.0, 0.0])
-            cnt = 0
-            wi = w.w_s[k]
-            if wi > 0.0:
-                phi = w.phase_s[k]
-                xi = w.ps[k]
-                c = g.cell_coord(xi)
-                for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
-                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
-                        phj = w.phase_s[kk]
-                        skip = kk == k or (phi == FLUID and phj == FLUID)
-                        if ti.static(skip_shell_pairs):
-                            if (phi == CLOTH) != (phj == CLOTH):
-                                skip = True
-                        if phi == RIGID and phj == RIGID and w.group_s[k] == w.group_s[kk]:
+        i = g.sorted_id[k]
+        acc = ti.Vector([0.0, 0.0, 0.0])
+        cnt = 0
+        wi = w.w_s[k]
+        if wi > 0.0:
+            phi = w.phase_s[k]
+            xi = w.ps[k]
+            c = g.cell_coord(xi)
+            for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
+                bk = g.bucket(c + off)
+                for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    phj = w.phase_s[kk]
+                    skip = kk == k or (phi == FLUID and phj == FLUID)
+                    if ti.static(skip_shell_pairs):
+                        if (phi == CLOTH) != (phj == CLOTH):
                             skip = True
-                        if phi == CLOTH and phj == CLOTH and w.group_s[k] == w.group_s[kk]:
-                            if (w.rest_s[k] - w.rest_s[kk]).norm_sqr() < self.self_filter2:
-                                skip = True
-                        if not skip:
-                            d0 = self.d_solid
-                            if phi == FLUID or phj == FLUID:
-                                d0 = self.d_fluid
-                            r = xi - w.ps[kk]
-                            r2 = r.dot(r)
-                            if 1e-14 < r2 < 4.0 * d0 * d0:
-                                n = r / ti.sqrt(r2)
-                                if phi == CLOTH or phj == CLOTH:
-                                    r0 = w.xs[k] - w.xs[kk]
-                                    l0 = r0.norm()
-                                    if l0 > 1e-9:
-                                        n = r0 / l0
-                                s = r.dot(n)
-                                lateral2 = r2 - s * s
-                                if s < d0 and lateral2 < d0 * d0:
-                                    wsum = wi + w.w_s[kk]
-                                    pen = d0 - s
-                                    corr = (pen * wi / wsum) * n
-                                    if phi != FLUID and phj != FLUID:
-                                        rel = (xi - w.xs[k]) - (w.ps[kk] - w.xs[kk])
-                                        rel_t = rel - rel.dot(n) * n
-                                        lt = rel_t.norm()
-                                        if lt > 1e-12:
-                                            if lt < self.mu_s * pen:
-                                                corr -= (wi / wsum) * rel_t
-                                            else:
-                                                corr -= (wi / wsum) * rel_t * ti.min(self.mu_k * pen / lt, 1.0)
-                                    acc += corr
-                                    cnt += 1
-            w.dp[i] = acc
-            w.dcount[i] = cnt
+                    if phi == RIGID and phj == RIGID and w.group_s[k] == w.group_s[kk]:
+                        skip = True
+                    if phi == CLOTH and phj == CLOTH and w.group_s[k] == w.group_s[kk]:
+                        if (w.rest_s[k] - w.rest_s[kk]).norm_sqr() < self.self_filter2:
+                            skip = True
+                    if not skip:
+                        d0 = self.d_solid
+                        if phi == FLUID or phj == FLUID:
+                            d0 = self.d_fluid
+                        r = xi - w.ps[kk]
+                        r2 = r.dot(r)
+                        if 1e-14 < r2 < 4.0 * d0 * d0:
+                            n = r / ti.sqrt(r2)
+                            if phi == CLOTH or phj == CLOTH:
+                                r0 = w.xs[k] - w.xs[kk]
+                                l0 = r0.norm()
+                                if l0 > 1e-9:
+                                    n = r0 / l0
+                            s = r.dot(n)
+                            lateral2 = r2 - s * s
+                            if s < d0 and lateral2 < d0 * d0:
+                                wsum = wi + w.w_s[kk]
+                                pen = d0 - s
+                                corr = (pen * wi / wsum) * n
+                                if phi != FLUID and phj != FLUID:
+                                    rel = (xi - w.xs[k]) - (w.ps[kk] - w.xs[kk])
+                                    rel_t = rel - rel.dot(n) * n
+                                    lt = rel_t.norm()
+                                    if lt > 1e-12:
+                                        if lt < self.mu_s * pen:
+                                            corr -= (wi / wsum) * rel_t
+                                        else:
+                                            corr -= (wi / wsum) * rel_t * ti.min(self.mu_k * pen / lt, 1.0)
+                                acc += corr
+                                cnt += 1
+        w.dp[i] = acc
+        w.dcount[i] = cnt

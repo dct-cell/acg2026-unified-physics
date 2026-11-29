@@ -8,7 +8,7 @@ One substep (dt = 1 / (fps * substeps)), following Macklin et al. 2014 ("Unified
                  -> shell -> shape matching
     velocities   v = (p - x) / dt,  then vorticity confinement + XSPH on the fluid
     tearing      break overstretched cloth edges
-    commit       x = p
+    commit       x = p; fluid that left the domain is retired
 
 Particle layout: [cloth vertices | rigid particles | fluid particles | free slots for emitters].
 """
@@ -42,20 +42,20 @@ def vertex_areas(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     return out
 
 
-def disc_layer(center, direction, radius, spacing, seed):
-    """One layer of emitter particles: a jittered lattice disc perpendicular to `direction`."""
-    d = np.asarray(direction, float)
-    d /= np.linalg.norm(d)
-    helper = np.array([1.0, 0.0, 0.0]) if abs(d[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
-    u = np.cross(d, helper)
-    u /= np.linalg.norm(u)
-    v = np.cross(d, u)
+def disc_offsets(radius: float, spacing: float) -> np.ndarray:
+    """In-plane offsets of one emitter layer: the lattice points (spacing apart) inside a disc."""
     k = int(np.ceil(radius / spacing))
     ij = np.stack(np.meshgrid(np.arange(-k, k + 1), np.arange(-k, k + 1), indexing="ij"), -1).reshape(-1, 2)
     ij = ij * spacing
-    ij = ij[(ij ** 2).sum(1) <= radius * radius]
-    ij = ij + np.random.default_rng(seed).uniform(-0.05, 0.05, ij.shape) * spacing
-    return np.asarray(center, float) + ij[:, :1] * u + ij[:, 1:] * v
+    return ij[(ij ** 2).sum(1) <= radius * radius]
+
+
+def plane_basis(d: np.ndarray):
+    """Two unit vectors spanning the plane perpendicular to the unit vector d."""
+    helper = np.array([1.0, 0.0, 0.0]) if abs(d[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    u = np.cross(d, helper)
+    u /= np.linalg.norm(u)
+    return u, np.cross(d, u)
 
 
 @ti.data_oriented
@@ -177,7 +177,13 @@ class World:
         self.time = 0.0
         self.frame = 0
         self._emit_acc = [0.0] * len(scene.emitters)
-        self._emit_seed = 0
+        discs = [disc_offsets(em.radius, self.spacing) for em in scene.emitters]
+        starts = np.cumsum([0] + [len(dsc) for dsc in discs])
+        self._discs = [(int(a), len(dsc)) for a, dsc in zip(starts, discs)]  # (start, count) in emit_disc
+        self.emit_disc = ti.Vector.field(2, ti.f32, shape=max(1, int(starts[-1])))
+        if discs:
+            self.emit_disc.from_numpy(np.concatenate(discs).astype(np.float32))
+        self._pin_targets = {}  # cloth index -> last uploaded pin positions
         self.events = list(scene.events)
         for bi, (body, boff) in enumerate(zip(scene.rigids, self.rigid_offsets)):
             if body.release_time > 0.0:
@@ -197,34 +203,25 @@ class World:
         self._run_events()
         self._emit(dt)
         self._move_pins(self.time + dt)
-        n = self.n
-        g = self.grid
 
         with self._stage("neighbour grid"):
             settling = self.time < self.params.settle_time
             self._predict(dt, self.params.settle_damping if settling else self.damping)
-            g.build(self.p, n, self.active)
-            g.gather(self.phase, self.phase_s, n)
-            g.gather(self.group, self.group_s, n)
-            g.gather(self.w, self.w_s, n)
-            g.gather(self.x, self.xs, n)
+            self.grid.build(self.p, self.n, self.active)
+            self._gather()
             if self.cloth is not None:
-                g.gather(self.rest, self.rest_s, n)
                 self.cloth.begin_substep()
             if self.fluid is not None:
-                g.gather(self.p, self.ps, n)
                 self.fluid.compute_psi()
 
         for _ in range(self.params.iterations):
             if self.contacts is not None:
                 with self._stage("contacts"):
-                    g.gather(self.p, self.ps, n)
                     self.contacts.solve()
             with self._stage("colliders"):
                 self.colliders.solve()
             if self.fluid is not None:
                 with self._stage("fluid density"):
-                    g.gather(self.p, self.ps, n)
                     self.fluid.solve_density()
             if self.cloth is not None:
                 with self._stage("cloth"):
@@ -247,13 +244,10 @@ class World:
         with self._stage("velocity update"):
             self._update_velocity(dt)
             if self.fluid is not None:
-                g.gather(self.p, self.ps, n)
-                g.gather(self.v, self.vs, n)
                 self.fluid.post_velocity(dt)
             if self.cloth is not None:
                 self.cloth.tear()
             self._commit()
-            self._retire_escaped()
         self.time += dt
 
     @contextmanager
@@ -276,38 +270,38 @@ class World:
                 ev.done = True
 
     def _emit(self, dt):
+        """Emitters add layers of fluid as the flow advances; every layer is spawned on the GPU from the
+        emitter's lattice disc, so no host arrays are copied (a kernel call with them waits for the GPU)."""
         for k, em in enumerate(self.scene.emitters):
             if not (em.start <= self.time < em.stop):
                 continue
             self._emit_acc[k] += em.speed * dt
             layer = 1.05 * self.spacing  # slightly sparser than rest density: no over-compressed jet
+            d = np.asarray(em.direction, float) / np.linalg.norm(em.direction)
+            u, v = plane_basis(d)
+            kick = em.speed * np.tan(np.radians(em.spread_deg)) / 2.0
+            start, count = self._discs[k]
             while self._emit_acc[k] >= layer:
                 self._emit_acc[k] -= layer
-                d = np.asarray(em.direction, float)
-                d /= np.linalg.norm(d)
-                self._emit_seed += 1
-                pts = disc_layer(np.asarray(em.center) + d * self._emit_acc[k], d, em.radius,
-                                 self.spacing, self._emit_seed)
-                m = min(len(pts), self.capacity - self.n)
+                m = min(count, self.capacity - self.n)
                 if m <= 0:
                     return
-                vel = np.broadcast_to(d * em.speed, (m, 3)).copy()
-                if em.spread_deg > 0.0:
-                    kick = np.random.default_rng(self._emit_seed).normal(size=(m, 3))
-                    kick -= (kick @ d)[:, None] * d
-                    vel += kick * (em.speed * np.tan(np.radians(em.spread_deg)) / 2.0)
-                self._spawn(np.ascontiguousarray(pts[:m], np.float32), np.ascontiguousarray(vel, np.float32),
-                            m, self.n)
+                c = np.asarray(em.center, float) + d * self._emit_acc[k]
+                self._spawn_layer(start, m, self.n, ti.math.vec3(*c), ti.math.vec3(*d), ti.math.vec3(*u),
+                                  ti.math.vec3(*v), em.speed, kick)
                 self.n += m
-                self.n_particles[None] = self.n
 
     def _move_pins(self, t):
-        """Kinematic pins: pinned cloth vertices follow a scripted path (they have zero inverse mass)."""
-        for cloth, off in zip(self.scene.cloths, self.cloth_offsets):
+        """Kinematic pins: pinned cloth vertices follow a scripted path (they have zero inverse mass).
+        Targets are uploaded only when they change: a kernel call with host arrays waits for the GPU."""
+        for ci, (cloth, off) in enumerate(zip(self.scene.cloths, self.cloth_offsets)):
             if cloth.pin_motion is None or len(cloth.pinned) == 0:
                 continue
-            idx = np.ascontiguousarray(np.asarray(cloth.pinned, np.int64) + off, np.int32)
             pos = np.ascontiguousarray(cloth.pin_motion(t), np.float32)
+            if ci in self._pin_targets and np.array_equal(pos, self._pin_targets[ci]):
+                continue
+            self._pin_targets[ci] = pos
+            idx = np.ascontiguousarray(np.asarray(cloth.pinned, np.int64) + off, np.int32)
             self._set_pinned_positions(idx, pos, len(idx))
 
     def set_inverse_mass(self, indices, values=None):
@@ -379,7 +373,7 @@ class World:
             st["com"], st["R"] = self.rigid.transforms()
         if self.shell is not None:
             st["wet"] = self.shell.wet.to_numpy()
-        st["host"] = (self.time, self.frame, self.n, list(self._emit_acc), self._emit_seed,
+        st["host"] = (self.time, self.frame, self.n, list(self._emit_acc),
                       [e.done for e in self.events], [(e.start, e.stop) for e in self.scene.emitters])
         return st
 
@@ -393,13 +387,14 @@ class World:
             self.rigid.R.from_numpy(st["R"])
         if self.shell is not None:
             self.shell.wet.from_numpy(st["wet"])
-        self.time, self.frame, self.n, acc, self._emit_seed, done, spans = st["host"]
+        self.time, self.frame, self.n, acc, done, spans = st["host"]
         self._emit_acc = list(acc)
         for e, d in zip(self.events, done):
             e.done = d
         for em, (a, b) in zip(self.scene.emitters, spans):
             em.start, em.stop = a, b
         self.n_particles[None] = self.n
+        self._pin_targets.clear()
         self.detach()
 
     def release_pins(self, cloth_index: int, pins):
@@ -458,16 +453,16 @@ class World:
                 self.p[i] = self.x[i]
 
     @ti.kernel
-    def apply_dp_direct(self):
-        for i in range(self.n_particles[None]):
-            if self.w[i] > 0.0:
-                self.p[i] += self.dp[i]
-
-    @ti.kernel
-    def apply_dp_averaged(self, sor: ti.f32):
-        for i in range(self.n_particles[None]):
-            if self.dcount[i] > 0:
-                self.p[i] += sor * self.dp[i] / ti.cast(self.dcount[i], ti.f32)
+    def _gather(self):
+        """Copy the per-particle data the neighbour loops read into sorted (bucket) order."""
+        for k in range(self.n_particles[None]):
+            i = self.grid.sorted_id[k]
+            self.ps[k] = self.p[i]
+            self.xs[k] = self.x[i]
+            self.w_s[k] = self.w[i]
+            self.phase_s[k] = self.phase[i]
+            self.group_s[k] = self.group[i]
+            self.rest_s[k] = self.rest[i]
 
     @ti.kernel
     def _update_velocity(self, dt: ti.f32):
@@ -479,34 +474,33 @@ class World:
 
     @ti.kernel
     def _commit(self):
+        """x = p. Fluid that left the simulation domain is frozen and removed from the neighbour search."""
         for i in range(self.n_particles[None]):
-            self.x[i] = self.p[i]
+            x = self.p[i]
+            self.x[i] = x
+            if self.phase[i] == FLUID and ((x < self.domain_lo).any() or (x > self.domain_hi).any()):
+                self.phase[i] = INACTIVE
+                self.active[i] = 0
+                self.w[i] = 0.0
+                self.v[i] = ti.Vector([0.0, 0.0, 0.0])
 
     @ti.kernel
-    def _retire_escaped(self):
-        """Fluid that leaves the simulation domain is frozen and removed from neighbour search."""
-        for i in range(self.n_particles[None]):
-            if self.phase[i] == FLUID:
-                x = self.x[i]
-                if (x < self.domain_lo).any() or (x > self.domain_hi).any():
-                    self.phase[i] = INACTIVE
-                    self.active[i] = 0
-                    self.w[i] = 0.0
-                    self.v[i] = ti.Vector([0.0, 0.0, 0.0])
-
-    @ti.kernel
-    def _spawn(self, pts: ti.types.ndarray(), vel: ti.types.ndarray(), m: ti.i32, start: ti.i32):
+    def _spawn_layer(self, start: ti.i32, m: ti.i32, first: ti.i32, c: ti.math.vec3, d: ti.math.vec3,
+                     u: ti.math.vec3, v: ti.math.vec3, speed: ti.f32, kick: ti.f32):
+        """One emitter layer: jittered disc in the plane (u, v) at c, velocity along d plus a random kick."""
         for k in range(m):
-            i = start + k
-            pos = ti.Vector([pts[k, 0], pts[k, 1], pts[k, 2]])
+            i = first + k
+            off = self.emit_disc[start + k] + 0.1 * self.spacing * (ti.Vector([ti.random(), ti.random()]) - 0.5)
+            pos = c + off[0] * u + off[1] * v
             self.x[i] = pos
             self.p[i] = pos
             self.rest[i] = pos
-            self.v[i] = ti.Vector([vel[k, 0], vel[k, 1], vel[k, 2]])
+            self.v[i] = speed * d + kick * (ti.randn() * u + ti.randn() * v)
             self.w[i] = 1.0
             self.phase[i] = FLUID
             self.group[i] = -1
             self.active[i] = 1
+        self.n_particles[None] = first + m
 
     # ================================================================== export
     def export_frame(self) -> dict:

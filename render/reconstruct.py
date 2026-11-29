@@ -142,8 +142,7 @@ class AnisotropicReconstructor:
             cnt = 0
             c = g.cell_coord(xi)
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                cc = c + off
-                bk = g.bucket(cc)
+                bk = g.bucket(c + off)
                 for k in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
                     j = g.sorted_id[k]
                     d = (xi - self.x[j]).norm()
@@ -155,8 +154,7 @@ class AnisotropicReconstructor:
             mean /= wsum
             cov = ti.Matrix.zero(ti.f32, 3, 3)
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                cc = c + off
-                bk = g.bucket(cc)
+                bk = g.bucket(c + off)
                 for k in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
                     j = g.sorted_id[k]
                     d = (xi - self.x[j]).norm()

@@ -90,16 +90,37 @@ class FluidSolver:
         return res
 
     # ------------------------------------------------------------------ host API
-    def solve_density(self):
-        self._lambda()
-        self._delta()
-        self.world.apply_dp_direct()
-
     def post_velocity(self, dt: float):
-        self._vorticity()
-        self._vorticity_xsph(dt, min(self.xsph_rate * dt, 1.0))  # per substep: independent of the time step
+        self._post_velocity(dt, min(self.xsph_rate * dt, 1.0))  # XSPH per substep: independent of dt
 
-    # ------------------------------------------------------------------ kernels
+    # ------------------------------------------------------------------ kernels (ordered top-level loops)
+    @ti.kernel
+    def solve_density(self):
+        """One PBF iteration: gather predicted positions, lambda, position correction, apply."""
+        w = self.world
+        for k in range(w.n_particles[None]):
+            w.ps[k] = w.p[w.grid.sorted_id[k]]
+        for k in range(w.n_particles[None]):
+            self._lambda(k)
+        for k in range(w.n_particles[None]):
+            self._delta(k)
+        for i in range(w.n_particles[None]):
+            if w.w[i] > 0.0:
+                w.p[i] += w.dp[i]
+
+    @ti.kernel
+    def _post_velocity(self, dt: ti.f32, xsph: ti.f32):
+        """Vorticity confinement and XSPH viscosity on the velocities of this substep."""
+        w = self.world
+        for k in range(w.n_particles[None]):
+            i = w.grid.sorted_id[k]
+            w.ps[k] = w.p[i]
+            w.vs[k] = w.v[i]
+        for k in range(w.n_particles[None]):
+            self._vorticity(k)
+        for k in range(w.n_particles[None]):
+            self._vorticity_xsph(k, dt, xsph)
+
     @ti.kernel
     def compute_psi(self):
         """Boundary weights psi_s of rigid particles (Akinci et al. 2012); fluid keeps psi = 1."""
@@ -114,128 +135,119 @@ class FluidSolver:
                 delta = 0.0
                 c = g.cell_coord(xi)
                 for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
+                    bk = g.bucket(c + off)
                     for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
                         if w.phase_s[kk] == RIGID:
                             delta += self.W((xi - w.ps[kk]).norm_sqr())
                 psi = self.rho0 / ti.max(delta, 1e-6 * self.rho0)
             self.psi_s[k] = psi
 
-    @ti.kernel
-    def _lambda(self):
+    @ti.func
+    def _lambda(self, k):
         w = self.world
         g = w.grid
-        for k in range(w.n_particles[None]):
-            lam = 0.0
-            if w.phase_s[k] == FLUID:
-                xi = w.ps[k]
-                rho = 0.0
-                grad_i = ti.Vector([0.0, 0.0, 0.0])
-                sum_g2 = 0.0
-                c = g.cell_coord(xi)
-                for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
-                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+        lam = 0.0
+        if w.phase_s[k] == FLUID:
+            xi = w.ps[k]
+            rho = 0.0
+            grad_i = ti.Vector([0.0, 0.0, 0.0])
+            sum_g2 = 0.0
+            c = g.cell_coord(xi)
+            for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
+                bk = g.bucket(c + off)
+                for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    r = xi - w.ps[kk]
+                    r2 = r.dot(r)
+                    if r2 < self.h2:
+                        if w.phase_s[kk] == FLUID:
+                            rho += self.W(r2)
+                            if kk != k:
+                                gr = self.grad_w(r) / self.rho0
+                                grad_i += gr
+                                sum_g2 += gr.dot(gr)
+                        else:
+                            psi = self.psi_s[kk]
+                            rho += psi * self.W(r2)
+                            gr = psi * self.grad_w(r) / self.rho0
+                            grad_i += gr
+                            sum_g2 += w.w_s[kk] * gr.dot(gr)
+            C = rho / self.rho0 - 1.0
+            if C < 0.0:  # under-dense (free surface / spray): no or weak (cohesive) correction
+                C *= self.cohesion
+            lam = -C / (sum_g2 + grad_i.dot(grad_i) + self.eps)
+        self.lam_s[k] = lam
+
+    @ti.func
+    def _delta(self, k):
+        w = self.world
+        g = w.grid
+        i = g.sorted_id[k]
+        acc = ti.Vector([0.0, 0.0, 0.0])
+        ph = w.phase_s[k]
+        if ph == FLUID or w.w_s[k] > 0.0:
+            xi = w.ps[k]
+            lam_i = self.lam_s[k]
+            c = g.cell_coord(xi)
+            for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
+                bk = g.bucket(c + off)
+                for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    if kk != k:
                         r = xi - w.ps[kk]
                         r2 = r.dot(r)
                         if r2 < self.h2:
-                            if w.phase_s[kk] == FLUID:
-                                rho += self.W(r2)
-                                if kk != k:
-                                    gr = self.grad_w(r) / self.rho0
-                                    grad_i += gr
-                                    sum_g2 += gr.dot(gr)
-                            else:
-                                psi = self.psi_s[kk]
-                                rho += psi * self.W(r2)
-                                gr = psi * self.grad_w(r) / self.rho0
-                                grad_i += gr
-                                sum_g2 += w.w_s[kk] * gr.dot(gr)
-                C = rho / self.rho0 - 1.0
-                if C < 0.0:  # under-dense (free surface / spray): no or weak (cohesive) correction
-                    C *= self.cohesion
-                lam = -C / (sum_g2 + grad_i.dot(grad_i) + self.eps)
-            self.lam_s[k] = lam
+                            if ph == FLUID:
+                                if w.phase_s[kk] == FLUID:
+                                    s_corr = 0.0
+                                    if ti.static(self.k_corr > 0.0):
+                                        s_corr = -self.k_corr * ti.pow(self.W(r2) / self.w_dq, self.n_corr)
+                                    acc += (lam_i + self.lam_s[kk] + s_corr) * self.grad_w(r)
+                                else:
+                                    acc += self.psi_s[kk] * lam_i * self.grad_w(r)
+                            elif w.phase_s[kk] == FLUID:
+                                acc += self.lam_s[kk] * self.grad_w(r)
+            if ph == FLUID:
+                acc /= self.rho0
+            else:
+                acc *= w.w_s[k] * self.psi_s[k] / self.rho0
+        w.dp[i] = acc
 
-    @ti.kernel
-    def _delta(self):
+    @ti.func
+    def _vorticity(self, k):
         w = self.world
         g = w.grid
-        for k in range(w.n_particles[None]):
-            i = g.sorted_id[k]
-            acc = ti.Vector([0.0, 0.0, 0.0])
-            ph = w.phase_s[k]
-            if ph == FLUID or w.w_s[k] > 0.0:
-                xi = w.ps[k]
-                lam_i = self.lam_s[k]
-                c = g.cell_coord(xi)
-                for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
-                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
-                        if kk != k:
-                            r = xi - w.ps[kk]
-                            r2 = r.dot(r)
-                            if r2 < self.h2:
-                                if ph == FLUID:
-                                    if w.phase_s[kk] == FLUID:
-                                        s_corr = 0.0
-                                        if ti.static(self.k_corr > 0.0):
-                                            s_corr = -self.k_corr * ti.pow(self.W(r2) / self.w_dq, self.n_corr)
-                                        acc += (lam_i + self.lam_s[kk] + s_corr) * self.grad_w(r)
-                                    else:
-                                        acc += self.psi_s[kk] * lam_i * self.grad_w(r)
-                                elif w.phase_s[kk] == FLUID:
-                                    acc += self.lam_s[kk] * self.grad_w(r)
-                if ph == FLUID:
-                    acc /= self.rho0
-                else:
-                    acc *= w.w_s[k] * self.psi_s[k] / self.rho0
-            w.dp[i] = acc
+        om = ti.Vector([0.0, 0.0, 0.0])
+        if w.phase_s[k] == FLUID:
+            xi = w.ps[k]
+            vi = w.vs[k]
+            c = g.cell_coord(xi)
+            for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
+                bk = g.bucket(c + off)
+                for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    if kk != k and w.phase_s[kk] == FLUID:
+                        om += (w.vs[kk] - vi).cross(self.grad_w(xi - w.ps[kk]))
+            om /= self.rho0
+        self.omega_s[k] = om
 
-    @ti.kernel
-    def _vorticity(self):
+    @ti.func
+    def _vorticity_xsph(self, k, dt, xsph):
         w = self.world
         g = w.grid
-        for k in range(w.n_particles[None]):
-            om = ti.Vector([0.0, 0.0, 0.0])
-            if w.phase_s[k] == FLUID:
-                xi = w.ps[k]
-                vi = w.vs[k]
-                c = g.cell_coord(xi)
-                for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
-                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
-                        if kk != k and w.phase_s[kk] == FLUID:
-                            om += (w.vs[kk] - vi).cross(self.grad_w(xi - w.ps[kk]))
-                om /= self.rho0
-            self.omega_s[k] = om
-
-    @ti.kernel
-    def _vorticity_xsph(self, dt: ti.f32, xsph: ti.f32):
-        w = self.world
-        g = w.grid
-        for k in range(w.n_particles[None]):
-            if w.phase_s[k] == FLUID:
-                xi = w.ps[k]
-                vi = w.vs[k]
-                eta = ti.Vector([0.0, 0.0, 0.0])
-                visc = ti.Vector([0.0, 0.0, 0.0])
-                c = g.cell_coord(xi)
-                for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
-                    cc = c + off
-                    bk = g.bucket(cc)
-                    for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
-                        if kk != k and w.phase_s[kk] == FLUID:
-                            r = xi - w.ps[kk]
-                            r2 = r.dot(r)
-                            if r2 < self.h2:
-                                eta += self.omega_s[kk].norm() * self.grad_w(r)
-                                visc += (w.vs[kk] - vi) * self.W(r2)
-                force = ti.Vector([0.0, 0.0, 0.0])
-                if eta.norm() > 1e-9:
-                    force = self.vort * eta.normalized().cross(self.omega_s[k])
-                w.v[g.sorted_id[k]] = vi + dt * force + (xsph / self.rho0) * visc
+        if w.phase_s[k] == FLUID:
+            xi = w.ps[k]
+            vi = w.vs[k]
+            eta = ti.Vector([0.0, 0.0, 0.0])
+            visc = ti.Vector([0.0, 0.0, 0.0])
+            c = g.cell_coord(xi)
+            for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
+                bk = g.bucket(c + off)
+                for kk in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
+                    if kk != k and w.phase_s[kk] == FLUID:
+                        r = xi - w.ps[kk]
+                        r2 = r.dot(r)
+                        if r2 < self.h2:
+                            eta += self.omega_s[kk].norm() * self.grad_w(r)
+                            visc += (w.vs[kk] - vi) * self.W(r2)
+            force = ti.Vector([0.0, 0.0, 0.0])
+            if eta.norm() > 1e-9:
+                force = self.vort * eta.normalized().cross(self.omega_s[k])
+            w.v[g.sorted_id[k]] = vi + dt * force + (xsph / self.rho0) * visc
