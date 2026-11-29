@@ -1,0 +1,122 @@
+[
+ {
+  "n": 4000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.19267695024609566,
+  "mean_neighbours": 29.88
+ },
+ {
+  "n": 4000,
+  "method": "brute",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.1604097584883372,
+  "mean_neighbours": 29.88
+ },
+ {
+  "n": 8000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.2165321260690689,
+  "mean_neighbours": 31.09
+ },
+ {
+  "n": 8000,
+  "method": "brute",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.2930828680594762,
+  "mean_neighbours": 31.09
+ },
+ {
+  "n": 16000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.303856935352087,
+  "mean_neighbours": 31.59825
+ },
+ {
+  "n": 16000,
+  "method": "brute",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.7116900136073431,
+  "mean_neighbours": 31.59825
+ },
+ {
+  "n": 32000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.3949173726141453,
+  "mean_neighbours": 32.2125625
+ },
+ {
+  "n": 32000,
+  "method": "brute",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 1.4003788431485493,
+  "mean_neighbours": 32.2125625
+ },
+ {
+  "n": 64000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.5693861283361912,
+  "mean_neighbours": 32.69790625
+ },
+ {
+  "n": 64000,
+  "method": "brute",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 5.132105201482773,
+  "mean_neighbours": 32.69790625
+ },
+ {
+  "n": 128000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 0.9177004918456078,
+  "mean_neighbours": 33.0663125
+ },
+ {
+  "n": 128000,
+  "method": "brute",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 18.81227393945058,
+  "mean_neighbours": 33.0663125
+ },
+ {
+  "n": 256000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 1.5063771978020668,
+  "mean_neighbours": 33.312609375
+ },
+ {
+  "n": 512000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 2.765440009534359,
+  "mean_neighbours": 33.568203125
+ },
+ {
+  "n": 1000000,
+  "method": "grid",
+  "arch": "gpu",
+  "backend": "cuda",
+  "ms": 5.300257075577974,
+  "mean_neighbours": 33.759462
+ }
+]

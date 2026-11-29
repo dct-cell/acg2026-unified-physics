@@ -1,0 +1,24 @@
+[
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "backend": "cuda",
+  "device": "NVIDIA A100-SXM4-80GB",
+  "threads_used": 128,
+  "scene": "backyard",
+  "radius": 0.0045,
+  "particles": 41530,
+  "ms_per_frame": 50.59780733038981,
+  "substeps": 16,
+  "stages_ms_per_frame": {
+   "neighbour grid": 5.906023147205511,
+   "contacts": 5.85209634155035,
+   "colliders": 2.4355308463176093,
+   "fluid density": 9.523797531922657,
+   "cloth": 5.51143034050862,
+   "cloth triangle contact": 6.50010568400224,
+   "shape matching": 2.8447422509392104,
+   "velocity update": 6.463868543505669
+  }
+ }
+]
