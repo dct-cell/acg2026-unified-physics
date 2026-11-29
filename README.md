@@ -36,7 +36,7 @@ Rendering needs Blender 4.2 LTS (`BLENDER=/path/to/blender`, default `/Applicati
 
 # water surface meshes -> Cycles frames -> MP4 (60 Hz sim; step 1 = 2x slow motion at 30 fps)
 .venv/bin/python scripts/make_video.py out/backyard --timeline 0:390:2,390:480:1,480:600:2 \
-    --res 1920 1080 --samples 256 --out renders/backyard
+    --res 1920 1080 --samples 256 --out renders/backyard   # add --gpus 8 on a multi-GPU Linux box
 .venv/bin/python scripts/bench.py all            # benchmarks and figures (bench/)
 ```
 
