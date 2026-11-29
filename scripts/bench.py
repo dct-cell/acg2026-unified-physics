@@ -1,24 +1,47 @@
 """Acceleration benchmarks (results feed the report).
 
-    python scripts/bench.py neighbours     # O(N^2) all-pairs vs counting-sort grid, GPU
-    python scripts/bench.py backends       # dam-break frame time: CPU 1 thread / CPU all cores / GPU
-    python scripts/bench.py stages         # per-stage GPU time of the backyard scene
-    python scripts/bench.py plot           # figures from bench/results/*.json
+    python scripts/bench.py all                # everything below, then the figures
+    python scripts/bench.py neighbours         # O(N^2) all-pairs vs hashed grid, GPU
+    python scripts/bench.py backends           # dam-break frame time: CPU 1 thread / all threads / GPU
+    python scripts/bench.py stages             # per-stage GPU time of the backyard scene
+    python scripts/bench.py plot               # figures from the saved results
 
+Results go to bench/results/<tag>/ and figures to bench/figs/<tag>/, one directory per machine
+(--tag; the default is derived from the GPU name, e.g. apple-m4-pro or nvidia-a100-sxm4-80gb).
 Every measurement runs in a fresh process (Taichi is initialised once per process).
 """
 
 import argparse
 import json
+import os
+import platform
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "bench/results"
-FIGS = ROOT / "bench/figs"
 sys.path.insert(0, str(ROOT))
+
+
+def device_name() -> str:
+    """GPU of this machine (nvidia-smi, or the Apple chip name), for labels and the default tag."""
+    for cmd in (["nvidia-smi", "--query-gpu=name", "--format=csv,noheader", "-i", "0"],
+                ["sysctl", "-n", "machdep.cpu.brand_string"]):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if out:
+            return out
+    return platform.machine()
+
+
+def backend() -> str:
+    import taichi as ti
+
+    return ti.lang.impl.current_cfg().arch.name  # metal, cuda, arm64, x64, ...
 
 
 # ----------------------------------------------------------------------------- workers
@@ -78,7 +101,8 @@ def worker_neighbours(arch: str, n: int, method: str) -> dict:
         run()
     ti.sync()
     ms = (time.perf_counter() - t0) / reps * 1e3
-    return {"n": n, "method": method, "arch": arch, "ms": ms, "mean_neighbours": float(count.to_numpy().mean())}
+    return {"n": n, "method": method, "arch": arch, "backend": backend(), "ms": ms,
+            "mean_neighbours": float(count.to_numpy().mean())}
 
 
 def worker_frame(arch: str, threads: int, scene: str, radius: float, frames: int, stages: bool,
@@ -103,7 +127,8 @@ def worker_frame(arch: str, threads: int, scene: str, radius: float, frames: int
     for _ in range(frames):
         world.step_frame()
     ti.sync()
-    out = {"arch": arch, "threads": threads, "scene": scene, "radius": radius, "particles": world.n,
+    out = {"arch": arch, "threads": threads, "backend": backend(), "device": device_name(),
+           "threads_used": threads or os.cpu_count(), "scene": scene, "radius": radius, "particles": world.n,
            "ms_per_frame": (time.perf_counter() - t0) / frames * 1e3, "substeps": world.params.substeps}
     if stages:
         out["stages_ms_per_frame"] = {k: v / frames * 1e3 for k, v in world.timings.items()}
@@ -120,13 +145,18 @@ def spawn(args: list) -> dict:
     return json.loads(lines[-1])
 
 
-def save(name, rows):
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / f"{name}.json").write_text(json.dumps(rows, indent=1))
-    print(f"-> {RESULTS / f'{name}.json'}")
+def save(tag, name, rows):
+    out = ROOT / "bench/results" / tag
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{name}.json").write_text(json.dumps(rows, indent=1))
+    print(f"-> {out / f'{name}.json'}")
 
 
-def bench_neighbours():
+def load(tag, name):
+    return json.loads((ROOT / "bench/results" / tag / f"{name}.json").read_text())
+
+
+def bench_neighbours(tag):
     rows = []
     for n in [4_000, 8_000, 16_000, 32_000, 64_000, 128_000, 256_000, 512_000, 1_000_000]:
         for method in ["grid", "brute"]:
@@ -135,10 +165,10 @@ def bench_neighbours():
             row = spawn(["neighbours", "gpu", n, method])
             rows.append(row)
             print(f"N={n:8d} {method:5s} {row['ms']:10.2f} ms  (neighbours {row['mean_neighbours']:.1f})")
-    save("neighbours", rows)
+    save(tag, "neighbours", rows)
 
 
-def bench_backends():
+def bench_backends(tag):
     rows = []
     configs = [("gpu", 0), ("cpu", 0), ("cpu", 1)]
     for radius in [0.012, 0.009, 0.006, 0.0045]:
@@ -147,29 +177,30 @@ def bench_backends():
             row = spawn(["frame", arch, threads, "dam_break", radius, frames, False])
             rows.append(row)
             print(f"r={radius:.4f} N={row['particles']:7d} {arch}/{threads or 'all'}: {row['ms_per_frame']:9.1f} ms/frame")
-    save("backends", rows)
+    save(tag, "backends", rows)
 
 
-def bench_stages():
+def bench_stages(tag):
     # time the hammock while it is full of water and ducks (frames 330-360)
     row = spawn(["frame", "gpu", 0, "backyard", 0.0045, 30, True, 330])
     print(json.dumps(row, indent=1))
-    save("stages_backyard", [row])
+    save(tag, "stages_backyard", [row])
 
 
-def plot():
+def plot(tag):
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    FIGS.mkdir(parents=True, exist_ok=True)
+    figs = ROOT / "bench/figs" / tag
+    figs.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False})
     colors = {"grid": "#2a6f97", "brute": "#c44536", "gpu": "#2a6f97", "cpu-all": "#e09f3e", "cpu-1": "#9e2a2b"}
 
-    nb = json.loads((RESULTS / "neighbours.json").read_text())
+    nb = load(tag, "neighbours")
     fig, ax = plt.subplots(figsize=(3.3, 2.3), dpi=300)
-    for method, label in [("brute", "all pairs $O(N^2)$"), ("grid", "counting-sort grid $O(N)$")]:
+    for method, label in [("brute", "all pairs $O(N^2)$"), ("grid", "hashed grid $O(N)$")]:
         rs = [r for r in nb if r["method"] == method]
         ax.loglog([r["n"] for r in rs], [r["ms"] for r in rs], "o-", ms=3, lw=1.2, color=colors[method], label=label)
     ax.set_xlabel("particles")
@@ -177,14 +208,15 @@ def plot():
     ax.legend(frameon=False)
     ax.grid(True, which="major", lw=0.3, alpha=0.5)
     fig.tight_layout()
-    fig.savefig(FIGS / "neighbours.pdf")
-    fig.savefig(FIGS / "neighbours.png")
+    fig.savefig(figs / "neighbours.pdf")
+    fig.savefig(figs / "neighbours.png")
 
-    be = json.loads((RESULTS / "backends.json").read_text())
+    be = load(tag, "backends")
     fig, ax = plt.subplots(figsize=(3.3, 2.3), dpi=300)
-    for arch, threads, key, label in [("cpu", 1, "cpu-1", "CPU, 1 thread"), ("cpu", 0, "cpu-all", "CPU, 14 threads"),
-                                      ("gpu", 0, "gpu", "GPU (Metal, M4 Pro)")]:
+    for arch, threads, key in [("cpu", 1, "cpu-1"), ("cpu", 0, "cpu-all"), ("gpu", 0, "gpu")]:
         rs = sorted([r for r in be if r["arch"] == arch and r["threads"] == threads], key=lambda r: r["particles"])
+        n = rs[0]["threads_used"]
+        label = f"GPU ({rs[0]['backend']}, {rs[0]['device']})" if arch == "gpu" else f"CPU, {n} thread" + "s" * (n > 1)
         ax.loglog([r["particles"] for r in rs], [r["ms_per_frame"] for r in rs], "o-", ms=3, lw=1.2,
                   color=colors[key], label=label)
     ax.set_xlabel("particles")
@@ -192,9 +224,9 @@ def plot():
     ax.legend(frameon=False, loc="lower right", fontsize=7)
     ax.grid(True, which="major", lw=0.3, alpha=0.5)
     fig.tight_layout()
-    fig.savefig(FIGS / "backends.pdf")
-    fig.savefig(FIGS / "backends.png")
-    print(f"-> {FIGS}")
+    fig.savefig(figs / "backends.pdf")
+    fig.savefig(figs / "backends.png")
+    print(f"-> {figs}")
 
 
 def main():
@@ -207,15 +239,17 @@ def main():
         return
     ap = argparse.ArgumentParser()
     ap.add_argument("what", choices=["neighbours", "backends", "stages", "plot", "all"])
-    what = ap.parse_args().what
-    if what in ("neighbours", "all"):
-        bench_neighbours()
-    if what in ("backends", "all"):
-        bench_backends()
-    if what in ("stages", "all"):
-        bench_stages()
-    if what in ("plot", "all"):
-        plot()
+    ap.add_argument("--tag", default=None, help="results directory (default: derived from the GPU name)")
+    args = ap.parse_args()
+    tag = args.tag or re.sub(r"[^a-z0-9]+", "-", device_name().lower()).strip("-")
+    if args.what in ("neighbours", "all"):
+        bench_neighbours(tag)
+    if args.what in ("backends", "all"):
+        bench_backends(tag)
+    if args.what in ("stages", "all"):
+        bench_stages(tag)
+    if args.what in ("plot", "all"):
+        plot(tag)
 
 
 if __name__ == "__main__":

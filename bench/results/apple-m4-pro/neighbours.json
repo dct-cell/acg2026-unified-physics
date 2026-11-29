@@ -3,105 +3,120 @@
   "n": 4000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 0.5683437499101274,
+  "backend": "metal",
+  "ms": 0.5290917004458606,
   "mean_neighbours": 29.88
  },
  {
   "n": 4000,
   "method": "brute",
   "arch": "gpu",
-  "ms": 0.5945416730052481,
+  "backend": "metal",
+  "ms": 0.5977640006070336,
   "mean_neighbours": 29.88
  },
  {
   "n": 8000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 0.5806874993140809,
+  "backend": "metal",
+  "ms": 0.7029416476143524,
   "mean_neighbours": 31.09
  },
  {
   "n": 8000,
   "method": "brute",
   "arch": "gpu",
-  "ms": 1.1612916617499043,
+  "backend": "metal",
+  "ms": 1.2490139924921095,
   "mean_neighbours": 31.09
  },
  {
   "n": 16000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 0.715631250932347,
+  "backend": "metal",
+  "ms": 0.8115499978885055,
   "mean_neighbours": 31.59825
  },
  {
   "n": 16000,
   "method": "brute",
   "arch": "gpu",
-  "ms": 2.7412916630661734,
+  "backend": "metal",
+  "ms": 3.644611007378747,
   "mean_neighbours": 31.59825
  },
  {
   "n": 32000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 0.9760270506376401,
+  "backend": "metal",
+  "ms": 1.0527332982746884,
   "mean_neighbours": 32.2125625
  },
  {
   "n": 32000,
   "method": "brute",
   "arch": "gpu",
-  "ms": 4.339847335359082,
+  "backend": "metal",
+  "ms": 4.68488900999849,
   "mean_neighbours": 32.2125625
  },
  {
   "n": 64000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 1.2249104504007846,
+  "backend": "metal",
+  "ms": 1.5626729495124891,
   "mean_neighbours": 32.69790625
  },
  {
   "n": 64000,
   "method": "brute",
   "arch": "gpu",
-  "ms": 10.8189026650507,
+  "backend": "metal",
+  "ms": 10.851847337714085,
   "mean_neighbours": 32.69790625
  },
  {
   "n": 128000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 2.4572833499405533,
+  "backend": "metal",
+  "ms": 2.6530562492553145,
   "mean_neighbours": 33.0663125
  },
  {
   "n": 128000,
   "method": "brute",
   "arch": "gpu",
-  "ms": 41.662319330498576,
+  "backend": "metal",
+  "ms": 42.14137501548976,
   "mean_neighbours": 33.0663125
  },
  {
   "n": 256000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 4.305141649092548,
+  "backend": "metal",
+  "ms": 4.326831249636598,
   "mean_neighbours": 33.312609375
  },
  {
   "n": 512000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 9.997247949650045,
+  "backend": "metal",
+  "ms": 10.511743748793378,
   "mean_neighbours": 33.568203125
  },
  {
   "n": 1000000,
   "method": "grid",
   "arch": "gpu",
-  "ms": 29.79283544991631,
+  "backend": "metal",
+  "ms": 31.742800000938583,
   "mean_neighbours": 33.759462
  }
 ]

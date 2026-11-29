@@ -1,0 +1,24 @@
+[
+ {
+  "arch": "gpu",
+  "threads": 0,
+  "backend": "metal",
+  "device": "Apple M4 Pro",
+  "threads_used": 14,
+  "scene": "backyard",
+  "radius": 0.0045,
+  "particles": 41530,
+  "ms_per_frame": 86.53291803396618,
+  "substeps": 16,
+  "stages_ms_per_frame": {
+   "neighbour grid": 5.92257667837354,
+   "contacts": 11.99885027599521,
+   "colliders": 6.780535248496259,
+   "fluid density": 18.884950222369906,
+   "cloth": 8.650609870286038,
+   "cloth triangle contact": 12.714087169539805,
+   "shape matching": 6.978956419819345,
+   "velocity update": 8.658592738599205
+  }
+ }
+]
