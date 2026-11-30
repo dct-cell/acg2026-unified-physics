@@ -317,14 +317,18 @@ class World:
         self.w.from_numpy(w)
 
     def release_body(self, body_index: int):
-        """Event helper: a held rigid body starts moving with its initial (launch) velocity."""
+        """Event helper: a held rigid body starts moving with its initial (launch) velocity.
+
+        Lever arms are taken from the centre of mass (R q_i), so a body of several materials gets
+        exactly the linear velocity it was launched with, and the angular velocity about its centre.
+        """
         body = self.scene.rigids[body_index]
         off = self.rigid_offsets[body_index]
         idx = np.arange(off, off + len(body.local_points))
         self.set_inverse_mass(idx)
+        R = self.rigid.R.to_numpy()[body_index]
+        r = self.rigid.rq.to_numpy()[idx] @ R.T
         v = self.v.to_numpy()
-        r = self.x.to_numpy()[idx]
-        r -= r.mean(axis=0)
         v[idx] = np.asarray(body.velocity, np.float32) + np.cross(np.asarray(body.angular_velocity, np.float32), r)
         self.v.from_numpy(v)
 

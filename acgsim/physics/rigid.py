@@ -13,6 +13,11 @@ The two sums are reductions over each body's particles. Rigid particles are cont
 particle arrays, so they are cut into chunks that never straddle two bodies: one thread sums a
 chunk serially and adds it to its body with a single atomic (instead of one atomic per particle
 on the same few addresses, which serialises on the GPU).
+
+Positions are summed relative to the previous centre of mass, c = c_prev + sum m_i (x_i - c_prev) / M:
+float32 sums of absolute positions (metres) lose about 1e-6 m per projection, and the position-based
+velocity update v = (x - x_prev) / dt turns every such error into a lasting velocity error of
+1e-6 m / dt; at thousands of substeps per second a body then drifted by about 1 m/s per second.
 """
 
 import numpy as np
@@ -66,18 +71,18 @@ class RigidSolver:
             self.active_mass[b] = 0.0
             self.A[b] = ti.Matrix.zero(ti.f32, 3, 3)
         for c in range(self.n_chunks):
+            b = self.chunk[c][2]
             acc = ti.Vector([0.0, 0.0, 0.0])
             m = 0.0
             for i in range(self.chunk[c][0], self.chunk[c][1]):
                 if w.w[i] > 0.0:
-                    acc += w.p[i] / w.w[i]
+                    acc += (w.p[i] - self.com[b]) / w.w[i]  # relative to the last centre: small numbers
                     m += 1.0 / w.w[i]
-            b = self.chunk[c][2]
             self.com_acc[b] += acc
             self.active_mass[b] += m
         for b in range(self.n_bodies):
             if self.active_mass[b] > 0.0:  # held bodies keep their last pose
-                self.com[b] = self.com_acc[b] / self.active_mass[b]
+                self.com[b] += self.com_acc[b] / self.active_mass[b]
         for c in range(self.n_chunks):
             b = self.chunk[c][2]
             A = ti.Matrix.zero(ti.f32, 3, 3)

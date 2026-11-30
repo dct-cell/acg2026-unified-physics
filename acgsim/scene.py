@@ -41,7 +41,9 @@ class SimParams:
     vorticity: float = 0.1             # vorticity confinement strength (1/s units scaled by h)
     xsph: float = 12.0                 # XSPH viscosity: rate (1/s) at which velocities relax to the neighbour mean
     fluid_cohesion: float = 0.0       # 0 = unilateral density constraint; >0 = weak attraction when sparse
-    fluid_adhesion: Optional[float] = None  # the same between water and solid particles (None: = cohesion)
+    fluid_adhesion: Optional[float] = 0.0  # the same between water and solid particles (None: = cohesion);
+                                       # 0: water does not cling to bodies (real adhesion is far too weak
+                                       # at this scale to hold a dart or a duck)
     cloth_iterations: int = 1          # cloth constraint sweeps per solver iteration (cheap, stiffer cloth)
     # contacts
     friction_static: float = 0.5
