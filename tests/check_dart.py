@@ -6,7 +6,10 @@ A real ~20 g dart crossing 15 cm of water at 6 m/s loses roughly 0.5-1 m/s (drag
 barrel) and flies on. Prints the entry and exit speeds, the momentum the ball received, how much
 water rides along with the dart afterwards and how far trailing water reaches. Fails if the dart
 keeps less than 75 % of its speed (the old particle dart, with 2r-thick flights and most of its
-mass in them, stopped inside the ball and stuck to its far side).
+mass in them, stopped inside the ball and stuck to its far side). Meant for the resolutions of the
+films (r <= 2 mm): water keeps 2r from the dart's particles, so to the water the dart is about
+(barrel ring + 2r) thick, 6 mm at r = 2 mm (81 % kept) but 9 mm at r = 3 mm (57 % kept), against a
+3.6 mm barrel.
 """
 
 import sys

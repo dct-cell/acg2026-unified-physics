@@ -177,7 +177,7 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
                              friction=0.5))
     knot_top = k1.mean(axis=0) + np.array([0.0, 0.0, 0.004])
     sc.render = garden(
-        preview_camera={"pos": (0.9, -1.4, 0.9), "look": (0.0, 0.0, 0.3)},
+        preview_camera={"pos": (1.3, -2.2, 1.2), "look": (0.0, 0.0, 0.85)},  # the balloon and the tub
         camera={"location": (-0.05, -0.85, 1.4), "target": (0.03, 0.0, 1.4), "lens": 50.0, "fstop": 2.8},
         camera_keys=[  # on the balloon until the water falls, then down with it into the tub
             {"frame": 175, "location": (-0.05, -0.85, 1.4), "target": (0.03, 0.0, 1.4), "lens": 50.0},
