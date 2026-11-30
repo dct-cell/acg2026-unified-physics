@@ -2,7 +2,8 @@
 
 Time line (seconds)
   0.0 - 0.8   the four posts pull the canvas corners inwards: the flat sheet droops into a hammock
-  0.8 - 5.6   the watering can pours; the water's weight stretches the canvas      (fluid <-> cloth)
+  0.4 - 6.0   the watering can is tipped, pours (from ~0.7 s), is tipped further as it empties and
+              set back; the water's weight stretches the canvas                    (fluid <-> cloth)
   2.4, 3.1, 3.8   rubber ducks are dropped in, splash and float                    (rigid <-> fluid)
   6.6         the front-right corner slips off its post: the hammock tips, the water cascades
               over the edge onto the deck and washes the ducks out                (rigid <-> cloth)
@@ -25,19 +26,86 @@ CORNER_PULL = 0.85        # corners end at this fraction of the flat sheet's hal
 RELEASE_TIME = 6.6        # the front-right corner slips off its post
 FRONT_RIGHT = 1           # index into the corner list of grid_cloth: (+x, -y)
 
+# The watering can, in the asset's (z-up, unscaled) model coordinates measured on its mesh. Its rose
+# is taken off for rendering (the parts reaching into ROSE), so the open end of the spout pours one
+# smooth stream.
+CAN_SCALE = 1.3
+SPOUT_END = np.array([0.0, -0.241, 0.158])      # centre of the open end of the spout
+SPOUT_AXIS = np.array([0.0, -0.728, 0.685])     # the spout's direction there
+SPOUT_RADIUS = 0.0095                           # inside radius of the opening
+GRIP = np.array([0.0, 0.10, 0.17])              # the hand on the handle: the can turns about it
+ROSE = [(-1.0, -1.0, -1.0), (1.0, -0.25, 1.0)]  # a box around the rose
+# The pour: held ready, tipped until the water runs, tipped further as the can empties (which keeps
+# the flow up), set back. The water leaves the spout at up to FLOW_SPEED (Torricelli for ~15 cm of
+# head: ~0.8 l/s, ~4 l in all), and the can is placed so that the stream meets the water in the
+# hammock at LANDING.
+YAW = -35.0                                     # the spout points to -x, -y (front left)
+READY_TILT, FLOW_TILT, POUR_TILT, EMPTY_TILT = 20.0, 50.0, 70.0, 82.0  # degrees, spout down
+TILT_IN, TILT_OUT = (0.4, 0.9), (5.4, 6.0)      # seconds
+FLOW_SPEED = 1.7                                # m/s
+SPOUT_HEIGHT = 1.0                              # m, the end of the spout at POUR_TILT
+LANDING = (-0.12, -0.02, 0.38)                  # m
+
+
+def smoothstep(a):
+    a = np.clip(a, 0.0, 1.0)
+    return a * a * (3.0 - 2.0 * a)
+
+
+class WateringCan:
+    """The can's pose and the stream it pours, as functions of time."""
+
+    def __init__(self):
+        self.grip = self._place()
+
+    @staticmethod
+    def tilt(t):
+        empty = np.clip((t - TILT_IN[1]) / (TILT_OUT[0] - TILT_IN[1]), 0.0, 1.0)
+        pour = POUR_TILT + (EMPTY_TILT - POUR_TILT) * empty
+        held = smoothstep((t - TILT_IN[0]) / (TILT_IN[1] - TILT_IN[0]))
+        held *= 1.0 - smoothstep((t - TILT_OUT[0]) / (TILT_OUT[1] - TILT_OUT[0]))
+        return READY_TILT + (pour - READY_TILT) * held
+
+    @staticmethod
+    def rotation(tilt):
+        return rotation_matrix((0, 0, 1), YAW) @ rotation_matrix((1, 0, 0), tilt)
+
+    def _place(self):
+        """Where the hand holds the can, so that at POUR_TILT the stream lands at LANDING."""
+        R = self.rotation(POUR_TILT)
+        v = FLOW_SPEED * R @ SPOUT_AXIS / np.linalg.norm(SPOUT_AXIS)
+        t = (v[2] + np.sqrt(v[2] ** 2 + 2 * 9.81 * (SPOUT_HEIGHT - LANDING[2]))) / 9.81  # flight time
+        end = np.array([LANDING[0] - v[0] * t, LANDING[1] - v[1] * t, SPOUT_HEIGHT])
+        return end - R @ (CAN_SCALE * (SPOUT_END - GRIP))
+
+    def matrix(self, t):
+        R = self.rotation(self.tilt(t))
+        M = np.eye(4)
+        M[:3, :3] = CAN_SCALE * R
+        M[:3, 3] = self.grip - R @ (CAN_SCALE * GRIP)
+        return M
+
+    def spout(self, t):
+        """Centre and direction of the open end of the spout, and the speed of the water leaving it."""
+        tilt = self.tilt(t)
+        R = self.rotation(tilt)
+        end = self.grip + R @ (CAN_SCALE * (SPOUT_END - GRIP))
+        speed = FLOW_SPEED * np.sqrt(np.clip((tilt - FLOW_TILT) / (POUR_TILT - FLOW_TILT), 0.0, 1.0))
+        return end, R @ SPOUT_AXIS, speed
+
 # The clip (make_video.py --shots): 60 frames per second, so every second frame played at 30 fps is
 # real time and every frame 2x slow motion. Ducks land at ~2.9, 3.6 and 4.3 s, the corner slips at 6.6 s.
 SHOTS = [
     {"name": "opening", "frames": "0:160:2", "transition": "cut",  # the sheet droops, the can starts pouring
      "camera": {"mode": "keys", "keys": [
          {"frame": 0, "location": (-0.55, -2.90, 1.30), "target": (0.0, 0.0, 0.60), "lens": 40.0},
-         {"frame": 160, "location": (-0.42, -2.45, 1.12), "target": (0.0, 0.0, 0.55), "lens": 45.0}]}},
+         {"frame": 160, "location": (-0.42, -2.45, 1.15), "target": (0.0, 0.0, 0.68), "lens": 42.0}]}},
     {"name": "ducks", "frames": "160:272:1", "transition": "cut",  # 2x: three ducks splash into the hammock
      "camera": {"mode": "static", "location": (-0.50, -1.30, 1.05), "target": (0.0, 0.0, 0.45), "lens": 50.0,
                 "fstop": 4.0}},
-    {"name": "pour", "frames": "272:340:1", "transition": "cut",  # 2x: side-on to the stream where it lands,
-     "camera": {"mode": "static", "location": (0.43, -0.64, 0.95), "target": (-0.40, -0.08, 0.60), "lens": 42.0,
-                "fstop": 4.0}},                                     # high enough to see over the front edge
+    {"name": "pour", "frames": "280:352:1", "transition": "cut",  # 2x: side-on to the stream, which ends
+     "camera": {"mode": "static", "location": (0.83, -0.40, 1.02), "target": (-0.03, 0.10, 0.48), "lens": 42.0,
+                "fstop": 4.0}},                                     # (seen over the hammock's right edge)
     {"name": "slip", "frames": "360:470:1", "transition": "cut",  # 2x, low at the corner that slips
      "camera": {"mode": "static", "location": (1.25, -1.35, 0.25), "target": (0.25, -0.25, 0.40), "lens": 28.0,
                 "fstop": 5.6}},
@@ -50,8 +118,7 @@ SHOTS = [
 ]
 
 
-def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.6, n_ducks: int = 3,
-          release: bool = True) -> Scene:
+def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Scene:
     prm = SimParams(
         radius=radius,
         fps=60,
@@ -84,19 +151,9 @@ def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.
     if release:
         sc.at(RELEASE_TIME, lambda world: world.release_pins(0, [FRONT_RIGHT]))
 
-    # Watering can held above the back-left of the hammock; its rose is the emitter.
-    tilt = rotation_matrix((0, 0, 1), -35.0) @ rotation_matrix((1, 0, 0), 62.0)
-    scale = 1.3
-    rose_model = np.array([0.0, -0.275, 0.154])      # rose centre (z-up model coordinates)
-    spout_model = np.array([0.0, -0.788, 0.616])     # spout axis, pointing out of the rose
-    rose_world = np.array([-0.2, 0.2, 1.12])
-    M = np.eye(4)
-    M[:3, :3] = tilt * scale
-    M[:3, 3] = rose_world - tilt @ (scale * rose_model)
-    direction = tilt @ spout_model
-    sc.add_emitter(Emitter(center=tuple(rose_world + 0.012 * direction), direction=tuple(direction),
-                           radius=0.028, speed=1.5, start=pour_start, stop=pour_stop, spread_deg=4.0),
-                   capacity=round(40_000 * (0.0045 / radius) ** 3))  # ~1.8 pours: room to pour more live
+    can = WateringCan()
+    pour = Emitter(radius=CAN_SCALE * SPOUT_RADIUS, motion=can.spout, start=0.0, stop=TILT_OUT[1])
+    sc.add_emitter(pour, capacity=2 * pour.count(d))  # room for a second pour in the live viewer
 
     rng = np.random.default_rng(7)
     drops = [(0.02, -0.06, 1.75, 2.4), (0.13, 0.08, 1.8, 3.1), (-0.1, -0.12, 1.85, 3.8)]
@@ -116,6 +173,8 @@ def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.
         ],
         shots=SHOTS,
         posts=[[float(x), float(y), POST_HEIGHT] for x, y, _ in c1],
-        props=[{"path": str(CAN.relative_to(ROOT)), "matrix": M.tolist()}],
+        props=[{"path": str(CAN.relative_to(ROOT)), "matrix": can.matrix(0.0).tolist(), "remove": ROSE,
+                "keys": [{"time": round(float(t), 4), "matrix": np.round(can.matrix(t), 5).tolist()}
+                         for t in np.arange(TILT_IN[0], TILT_OUT[1] + 1e-6, 1.0 / prm.fps)]}],
     )
     return sc

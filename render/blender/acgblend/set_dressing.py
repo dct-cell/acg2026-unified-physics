@@ -1,4 +1,4 @@
-"""The static set: floor, posts, strings, glass tank and glTF props."""
+"""The set: floor, posts, strings, glass tank and glTF props (which may move, e.g. a watering can)."""
 
 import bpy
 import numpy as np
@@ -95,6 +95,91 @@ def import_model(rel_path, name):
     return holder
 
 
-def add_props(cfg):
-    for k, prop in enumerate(cfg["props"]):
-        import_model(prop["path"], f"Prop{k}").matrix_world = Matrix(prop["matrix"])
+def loose_parts(n, edges):
+    """Label of the loose part of each of n vertices (connected through edges), as Blender's "select
+    linked": the importer keeps vertices with different UVs apart, so these are the UV islands of an
+    asset (its separately modelled pieces)."""
+    label = np.arange(n)
+    while True:  # propagate the smallest label along the edges, with pointer jumping
+        new = label.copy()
+        m = np.minimum(label[edges[:, 0]], label[edges[:, 1]])
+        np.minimum.at(new, edges[:, 0], m)
+        np.minimum.at(new, edges[:, 1], m)
+        new = new[new]
+        if np.array_equal(new, label):
+            return label
+        label = new
+
+
+def remove_parts(holder, lo, hi):
+    """Delete the loose parts of the holder's meshes that reach into the box lo..hi (model
+    coordinates: the holder is still at the origin), e.g. the rose of a watering can."""
+    import bmesh
+
+    bpy.context.view_layer.update()
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    for obj in holder.children_recursive:
+        if obj.type != "MESH":
+            continue
+        me = obj.data
+        co = np.empty(3 * len(me.vertices))
+        me.vertices.foreach_get("co", co)
+        M = np.array(obj.matrix_world)
+        pos = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+        edges = np.empty(2 * len(me.edges), np.int64)
+        me.edges.foreach_get("vertices", edges)
+        label = loose_parts(len(pos), edges.reshape(-1, 2))
+        inside = np.all((pos >= lo) & (pos <= hi), axis=1)
+        doomed = np.nonzero(np.isin(label, label[inside]))[0]
+        if len(doomed):
+            bm = bmesh.new()
+            bm.from_mesh(me)
+            bm.verts.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.verts[i] for i in doomed], context="VERTS")
+            bm.to_mesh(me)
+            bm.free()
+            print(f"[render] {obj.name}: removed {len(doomed)} of {len(pos)} vertices")
+
+
+class Props:
+    """The scene's props (render settings "props"): glTF assets placed by a matrix, or moving through
+    keys [{"time", "matrix"}] (a watering can tipped to pour). "remove" deletes the loose parts of
+    an asset that reach into a box [lo, hi] in model coordinates."""
+
+    def __init__(self, cfg):
+        self.moving = []  # (holder, key times, key matrices)
+        for k, prop in enumerate(cfg["props"]):
+            holder = import_model(prop["path"], f"Prop{k}")
+            if prop.get("remove"):
+                remove_parts(holder, *prop["remove"])
+            holder.matrix_world = Matrix(prop["matrix"])
+            if prop.get("keys"):
+                holder.rotation_mode = "QUATERNION"
+                times = np.array([key["time"] for key in prop["keys"]], float)
+                self.moving.append((holder, times, [Matrix(key["matrix"]) for key in prop["keys"]]))
+
+    @staticmethod
+    def at(times, mats, t):
+        """The matrix at time t: location, rotation (slerp) and scale interpolated between keys."""
+        k = int(np.clip(np.searchsorted(times, t), 1, len(times) - 1)) if len(times) > 1 else 0
+        if k == 0:
+            return mats[0]
+        a = float(np.clip((t - times[k - 1]) / (times[k] - times[k - 1]), 0.0, 1.0))
+        (l0, r0, s0), (l1, r1, s1) = mats[k - 1].decompose(), mats[k].decompose()
+        return Matrix.LocRotScale(l0.lerp(l1, a), r0.slerp(r1, a), s0.lerp(s1, a))
+
+    def pose(self, t):
+        for holder, times, mats in self.moving:
+            holder.matrix_world = self.at(times, mats, t)
+
+    def keyframe(self, frame_times):
+        """Motion blur: [(scene frame, time)] become linear keyframes of every moving prop."""
+        for holder, times, mats in self.moving:
+            holder.animation_data_clear()
+            for frame, t in frame_times:
+                holder.matrix_world = self.at(times, mats, t)
+                for path in ("location", "rotation_quaternion", "scale"):
+                    holder.keyframe_insert(path, frame=frame)
+            for fc in holder.animation_data.action.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"

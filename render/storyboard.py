@@ -1,9 +1,9 @@
 """Storyboard of a scene's shots from the simulation data: no rendering, seconds per shot.
 
 Every shot's camera (render/camera_track.py) looks at a few of its frames; water, cloth and bodies
-are drawn as points together with the deck grid, the tub, posts and strings, so framing and
-composition can be checked before anything is rendered. The frame is the render's (16:9 by
-default), with thirds lines.
+are drawn as points together with the props (in grey, at their pose of the moment), the deck grid,
+the tub, posts and strings, so framing and composition can be checked before anything is rendered.
+The frame is the render's (16:9 by default), with thirds lines.
 
     python render/storyboard.py out/balloon --out renders/storyboard_balloon.png
     python render/storyboard.py out/balloon --shots fall --per-shot 6 --look my_shots.json
@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "render" / "blender"))
 from acgblend.settings import resolve  # noqa: E402
 from acgsim.config import parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
+from acgsim.geometry.shapes import load_asset  # noqa: E402
 from acgsim.scene import TUB  # noqa: E402
 from camera_track import shot_path  # noqa: E402  (this directory)
 
@@ -67,6 +68,24 @@ def scenery(meta, cfg):
     return lines
 
 
+class PropPoints:
+    """Vertices of the scene's props (a sample of them), placed at a time: the prop's matrix, or its
+    key nearest in time."""
+
+    def __init__(self, cfg, n=4000):
+        self.props = []
+        for prop in cfg.get("props") or []:
+            v, _ = load_asset(ROOT / prop["path"])
+            v = v[np.random.default_rng(0).permutation(len(v))[:n]]
+            keys = prop.get("keys") or [{"time": 0.0, "matrix": prop["matrix"]}]
+            self.props.append((v, np.array([k["time"] for k in keys]), np.array([k["matrix"] for k in keys])))
+
+    def at(self, t):
+        for v, times, mats in self.props:
+            M = mats[int(np.argmin(np.abs(times - t)))] if t >= times[0] else np.asarray(mats[0])
+            yield v @ M[:3, :3].T + M[:3, 3]
+
+
 def bodies(meta, fr):
     """Points of everything that moves: (points, colour) per kind."""
     out = []
@@ -84,12 +103,15 @@ def bodies(meta, fr):
     return out
 
 
-def draw(ax, meta, cfg, fr, pose, aspect):
+def draw(ax, meta, cfg, fr, pose, aspect, props):
     proj = Projector(*pose)
     h = 0.5 / aspect
     for line in scenery(meta, cfg):
         uv, _ = proj(line)
         ax.plot(uv[:, 0], uv[:, 1], color="0.75", lw=0.5)
+    for pts in props.at(float(fr["time"])):
+        uv, _ = proj(pts)
+        ax.scatter(uv[:, 0], uv[:, 1], s=0.3, c="0.45", linewidths=0, alpha=0.6)
     for pts, colour in bodies(meta, fr):
         uv, z = proj(pts)
         ax.scatter(uv[:, 0], uv[:, 1], s=0.3, c=colour, linewidths=0, alpha=0.6)
@@ -125,6 +147,7 @@ def main():
     if not shots:
         raise SystemExit(f"no shots to draw (the scene has {[s['name'] for s in cfg['shots']]})")
     aspect = args.res[0] / args.res[1]
+    props = PropPoints(cfg)
     fig, axes = plt.subplots(len(shots), args.per_shot, squeeze=False,
                              figsize=(3.2 * args.per_shot, 3.2 / aspect * len(shots) + 0.35 * len(shots)))
     for row, shot in zip(axes, shots):
@@ -137,7 +160,7 @@ def main():
         for ax, k in zip(row, picks):
             f = frames[k]
             pose = (path["location"][k], path["target"][k], path["lens"][k])
-            draw(ax, meta, cfg, load_frame(files[f]), pose, aspect)
+            draw(ax, meta, cfg, load_frame(files[f]), pose, aspect, props)
             ax.set_title(f"{shot['name']}  f{f} ({f / meta['fps']:.3f} s)  {path['lens'][k]:.0f} mm", fontsize=7)
         for ax in row[len(picks):]:
             ax.axis("off")

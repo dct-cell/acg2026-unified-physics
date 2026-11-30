@@ -123,13 +123,42 @@ class Collider:
 
 @dataclass
 class Emitter:
-    center: tuple
-    direction: tuple
-    radius: float
-    speed: float
+    """A nozzle pouring water between `start` and `stop`: layers of particles on the lattice points of a
+    disc of `radius` around `center`, leaving along `direction` at `speed`. A moving nozzle (the spout
+    of a watering can being tilted) gives motion(t) -> (center, direction, speed) instead, with t the
+    time since `start` (so restarting the emitter replays the motion); speed 0 is no flow."""
+    center: tuple = (0.0, 0.0, 0.0)
+    direction: tuple = (0.0, 0.0, -1.0)
+    radius: float = 0.01
+    speed: float = 1.0
     start: float = 0.0
     stop: float = 1e9
-    spread_deg: float = 0.0               # random cone half-angle of the emitted velocities
+    spread_deg: float = 0.0               # random cone half-angle of the emitted velocities (a shower)
+    motion: Optional[Callable] = None
+
+    LAYER = 1.05  # distance between layers in particle spacings: just below rest density, no compressed jet
+
+    def pose(self, t: float):
+        """Centre, unit direction and speed (>= 0) of the nozzle at time t."""
+        c, d, speed = (self.motion(t - self.start) if self.motion is not None
+                       else (self.center, self.direction, self.speed))
+        d = np.asarray(d, float)
+        return np.asarray(c, float), d / np.linalg.norm(d), max(float(speed), 0.0)
+
+    def disc(self, spacing: float) -> np.ndarray:
+        """In-plane offsets of one layer: the lattice points (spacing apart) inside the nozzle."""
+        k = int(np.ceil(self.radius / spacing))
+        ij = np.stack(np.meshgrid(np.arange(-k, k + 1), np.arange(-k, k + 1), indexing="ij"), -1).reshape(-1, 2)
+        ij = ij * spacing
+        return ij[(ij ** 2).sum(1) <= self.radius * self.radius]
+
+    def count(self, spacing: float) -> int:
+        """Particles emitted from start to stop (for sizing the particle buffers)."""
+        if self.stop > 1e8:
+            raise ValueError("an emitter that never stops needs an explicit capacity")
+        dt = 1e-3
+        length = sum(self.pose(t)[2] for t in np.arange(self.start, self.stop, dt)) * dt
+        return int(np.ceil(length / (self.LAYER * spacing))) * len(self.disc(spacing))
 
 
 @dataclass

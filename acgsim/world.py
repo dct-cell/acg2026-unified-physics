@@ -26,7 +26,7 @@ from .physics.contact import ContactSolver
 from .physics.fluid import FluidSolver
 from .physics.rigid import RigidSolver
 from .physics.thin_shell import ShellContact
-from .scene import CLOTH, FLUID, INACTIVE, RIGID, WATER_DENSITY, Event, Scene
+from .scene import CLOTH, FLUID, INACTIVE, RIGID, WATER_DENSITY, Emitter, Event, Scene
 
 MAX_ATTACHED = 4096                    # particles the user can drag at once
 STATE_FIELDS = ("x", "v", "p", "w", "phase", "group", "rest", "active")
@@ -40,14 +40,6 @@ def vertex_areas(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     for k in range(3):
         np.add.at(out, t[:, k], area / 3.0)
     return out
-
-
-def disc_offsets(radius: float, spacing: float) -> np.ndarray:
-    """In-plane offsets of one emitter layer: the lattice points (spacing apart) inside a disc."""
-    k = int(np.ceil(radius / spacing))
-    ij = np.stack(np.meshgrid(np.arange(-k, k + 1), np.arange(-k, k + 1), indexing="ij"), -1).reshape(-1, 2)
-    ij = ij * spacing
-    return ij[(ij ** 2).sum(1) <= radius * radius]
 
 
 def plane_basis(d: np.ndarray):
@@ -181,7 +173,7 @@ class World:
         self.time = 0.0
         self.frame = 0
         self._emit_acc = [0.0] * len(scene.emitters)
-        discs = [disc_offsets(em.radius, self.spacing) for em in scene.emitters]
+        discs = [em.disc(self.spacing) for em in scene.emitters]
         starts = np.cumsum([0] + [len(dsc) for dsc in discs])
         self._discs = [(int(a), len(dsc)) for a, dsc in zip(starts, discs)]  # (start, count) in emit_disc
         self.emit_disc = ti.Vector.field(2, float, shape=max(1, int(starts[-1])))
@@ -280,24 +272,28 @@ class World:
 
     def _emit(self, dt):
         """Emitters add layers of fluid as the flow advances; every layer is spawned on the GPU from the
-        emitter's lattice disc, so no host arrays are copied (a kernel call with them waits for the GPU)."""
+        emitter's lattice disc, so no host arrays are copied (a kernel call with them waits for the GPU).
+        A moving nozzle passes its own velocity on to the water it pours."""
         for k, em in enumerate(self.scene.emitters):
             if not (em.start <= self.time < em.stop):
                 continue
-            self._emit_acc[k] += em.speed * dt
-            layer = 1.05 * self.spacing  # slightly sparser than rest density: no over-compressed jet
-            d = np.asarray(em.direction, float) / np.linalg.norm(em.direction)
+            c, d, speed = em.pose(self.time)
+            if speed <= 0.0:
+                continue
+            velocity = speed * d + (em.pose(self.time + dt)[0] - c) / dt
+            self._emit_acc[k] += speed * dt
+            layer = Emitter.LAYER * self.spacing
             u, v = plane_basis(d)
-            kick = em.speed * np.tan(np.radians(em.spread_deg)) / 2.0
+            kick = speed * np.tan(np.radians(em.spread_deg)) / 2.0
             start, count = self._discs[k]
             while self._emit_acc[k] >= layer:
                 self._emit_acc[k] -= layer
                 m = min(count, self.capacity - self.n)
                 if m <= 0:
                     return
-                c = np.asarray(em.center, float) + d * self._emit_acc[k]
-                self._spawn_layer(start, m, self.n, ti.math.vec3(*c), ti.math.vec3(*d), ti.math.vec3(*u),
-                                  ti.math.vec3(*v), em.speed, kick)
+                p = c + d * self._emit_acc[k]  # the layer has already moved this far out of the nozzle
+                self._spawn_layer(start, m, self.n, ti.math.vec3(*p), ti.math.vec3(*velocity), ti.math.vec3(*u),
+                                  ti.math.vec3(*v), kick)
                 self.n += m
 
     def _move_pins(self, t):
@@ -498,17 +494,18 @@ class World:
                 self.v[i] = ti.Vector([0.0, 0.0, 0.0])
 
     @ti.kernel
-    def _spawn_layer(self, start: ti.i32, m: ti.i32, first: ti.i32, c: ti.math.vec3, d: ti.math.vec3,
-                     u: ti.math.vec3, v: ti.math.vec3, speed: float, kick: float):
-        """One emitter layer: jittered disc in the plane (u, v) at c, velocity along d plus a random kick."""
+    def _spawn_layer(self, start: ti.i32, m: ti.i32, first: ti.i32, c: ti.math.vec3, vel: ti.math.vec3,
+                     u: ti.math.vec3, v: ti.math.vec3, kick: float):
+        """One emitter layer: the nozzle's lattice disc in the plane (u, v) at c, all moving at vel (a
+        shower adds a random sideways kick)."""
         for k in range(m):
             i = first + k
-            off = self.emit_disc[start + k] + 0.1 * self.spacing * (ti.Vector([ti.random(), ti.random()]) - 0.5)
+            off = self.emit_disc[start + k]
             pos = c + off[0] * u + off[1] * v
             self.x[i] = pos
             self.p[i] = pos
             self.rest[i] = pos
-            self.v[i] = speed * d + kick * (ti.randn() * u + ti.randn() * v)
+            self.v[i] = vel + kick * (ti.randn() * u + ti.randn() * v)
             self.w[i] = 1.0
             self.phase[i] = FLUID
             self.group[i] = -1

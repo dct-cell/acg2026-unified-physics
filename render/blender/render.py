@@ -31,7 +31,7 @@ from acgblend.dump import dump_scene  # noqa: E402
 from acgblend.dynamic import ClothView, RigidViews, WaterView, WhitewaterView  # noqa: E402
 from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
-from acgblend.set_dressing import add_floor, add_glass_tank, add_posts, add_props, add_strings  # noqa: E402
+from acgblend.set_dressing import Props, add_floor, add_glass_tank, add_posts, add_strings  # noqa: E402
 from acgblend.settings import find_shot, parse_args, resolve  # noqa: E402
 from acgblend.wet import WetView  # noqa: E402
 from acgsim.config import Stamp, digest, parse_frames  # noqa: E402
@@ -98,7 +98,7 @@ def main():
     add_strings(cfg)
     if cfg["glass_tank"]:
         add_glass_tank(meta)
-    add_props(cfg)
+    props = Props(cfg)
     water = WaterView(cfg, sim / args.mesh_dir)
     cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"])
               for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
@@ -128,14 +128,16 @@ def main():
         for cv in cloths:
             cv.update(fr)
         bodies.update(fr)
+        props.pose(float(fr["time"]))
         wet.update(fi, float(fr["time"]))
         camera.pose(fi)
         if blur:
             step = video_step(timeline, fi) if timeline else 1
             bpy.context.scene.render.motion_blur_shutter = cfg["motion_blur"]["shutter"] * step
-            near = neighbours(files, fi)
-            bodies.keyframe([(f, fr if f == fi else load_frame(files[f])) for f in near])
-            camera.keyframe(near)
+            near = [(f, fr if f == fi else load_frame(files[f])) for f in neighbours(files, fi)]
+            bodies.keyframe(near)
+            props.keyframe([(f, float(data["time"])) for f, data in near])
+            camera.keyframe([f for f, _ in near])
             bpy.context.scene.frame_set(fi)
         bpy.context.scene.cycles.seed = fi if cfg["cycles"]["animated_seed"] else 0
         if args.dump_scene:

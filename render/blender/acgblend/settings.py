@@ -47,7 +47,9 @@ DEFAULTS = {
               "shadows": "clear"},    # "clear": shadow rays cross the surface and the volume absorbs with
                                       # depth; "tinted": one absorption tint per crossing (old look);
                                       # "caustics": the sun refracted by the surface (Cycles MNEE)
-    "props": [],                      # [{"path": glTF relative to repo, "matrix": 4x4}]
+    "props": [],                      # [{"path": glTF relative to repo, "matrix": 4x4, "keys": [{"time",
+                                      #   "matrix"}] (a moving prop), "remove": [lo, hi] (a box in model
+                                      #   coordinates: the asset's loose parts reaching into it are deleted)}]
     "material_overrides": [],         # [{"match": material name prefix, "hue_shift": degrees,
                                       #   "saturation", "value", "roughness", "coat", "coat_roughness"}]
                                       # adjustments of imported glTF materials (a rubber duck's colour)
@@ -79,6 +81,7 @@ OPTIONAL = {  # settings that are None by default, and the keys they accept when
 LIST_ITEMS = {  # keys the dicts of list settings accept
     "material_overrides": {"match", "hue_shift", "saturation", "value", "roughness", "coat", "coat_roughness"},
     "shots": {"name", "frames", "camera", "focus", "look", "transition"},
+    "props": {"path", "matrix", "keys", "remove"},
 }
 WATER_SHADOWS = ("clear", "tinted", "caustics")
 
