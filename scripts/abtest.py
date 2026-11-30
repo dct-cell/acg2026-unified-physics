@@ -18,7 +18,7 @@ An experiment file names simulations with their keyframes and a list of variants
 
 Variant keys: name, look (JSON files), set (render settings), mesh (water surface directory and
 render/reconstruct.py parameters), sims (other simulation directories), only (subset of sims),
-res, samples. Missing water surfaces are reconstructed first, then every (variant, simulation)
+res, samples, timeline (the video's frames, for motion blur). Missing water surfaces are reconstructed first, then every (variant, simulation)
 pair is rendered by one Blender process, spread over the GPUs. The result in renders/ab/<name>/:
 sheet_<sim>.jpg (rows = keyframes, columns = variants, each cell labelled with its render time),
 sheet_<sim>_crop.jpg (the "crop" region at full resolution) and summary.txt.
@@ -146,6 +146,7 @@ def main():
                "--sim", job["path"], "--frames", ",".join(str(f) for f in job["frames"]),
                "--samples", var.get("samples", exp.get("samples", 128)), "--res", *var.get("res", exp.get("res", [960, 540])),
                "--out", target, "--device", args.device, "--mesh-dir", job["mesh_dir"], "--skip-existing"]
+        cmd += ["--timeline", var["timeline"]] if var.get("timeline") else []
         cmd += ["--look", *var["look"]] if var.get("look") else []
         cmd += ["--set", *var["set"]] if var.get("set") else []
         pool.add(cmd, out / "logs" / f"{slug(var['name'])}_{job['sim']}.log")

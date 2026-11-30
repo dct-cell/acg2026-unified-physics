@@ -1,0 +1,24 @@
+{
+ "name": "r1_balloon",
+ "res": [960, 540],
+ "samples": 128,
+ "sims": {"balloon": {"path": "out/r1_balloon", "frames": [140, 165, 300, 372, 400, 470],
+                      "crop": [0.3, 0.25, 0.7, 0.75]}},
+ "variants": [
+  {"name": "plain surface", "mesh": {"dir": "mesh_plain", "params": {}}},
+  {"name": "mirror + calm blur 1.5", "mesh": {"dir": "mesh_calm15", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5}}},
+  {"name": "mirror + calm blur 2.5", "mesh": {"dir": "mesh_calm25", "params": {"ghosts": ["deck", "tub"], "calm_blur": 2.5}}},
+  {"name": "plus droplets", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}}},
+  {"name": "plus whitewater", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true"]},
+  {"name": "plus wet", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true", "wet.enabled=true"]},
+  {"name": "plus MNEE caustics", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true", "wet.enabled=true", "water.shadows=caustics"]},
+  {"name": "plus motion blur", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true", "wet.enabled=true", "motion_blur.enabled=true"],
+   "timeline": "96:130:2,130:200:1,200:350:2,350:460:1,460:640:2"},
+  {"name": "cohesion fade sim", "sims": {"balloon": "out/r1_balloon_fade"},
+   "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}}}
+ ]
+}

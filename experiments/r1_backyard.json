@@ -1,0 +1,21 @@
+{
+ "name": "r1_backyard",
+ "res": [960, 540],
+ "samples": 128,
+ "sims": {"backyard": {"path": "out/r1_backyard", "frames": [150, 252, 400, 435, 560],
+                       "crop": [0.25, 0.35, 0.75, 0.95]}},
+ "variants": [
+  {"name": "plain surface", "mesh": {"dir": "mesh_plain", "params": {}}},
+  {"name": "mirror deck + calm blur 1.5", "mesh": {"dir": "mesh_calm15", "params": {"ghosts": ["deck"], "calm_blur": 1.5}}},
+  {"name": "plus droplets", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}}},
+  {"name": "plus whitewater", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true"]},
+  {"name": "plus wet", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true", "wet.enabled=true"]},
+  {"name": "plus motion blur", "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}},
+   "set": ["whitewater.enabled=true", "wet.enabled=true", "motion_blur.enabled=true"],
+   "timeline": "0:390:2,390:480:1,480:600:2"},
+  {"name": "wall density sim", "sims": {"backyard": "out/r1_backyard_wall"},
+   "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}}}
+ ]
+}

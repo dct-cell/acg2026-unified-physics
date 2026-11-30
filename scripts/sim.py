@@ -39,6 +39,8 @@ def main():
                     help="f64 for fine, high-frame-rate runs on CUDA (see acgsim/ti_setup.py); Metal is f32 only")
     ap.add_argument("--cpu-threads", type=int, default=0)
     ap.add_argument("--set", nargs="*", default=[], help="scene build kwargs, e.g. radius=0.004")
+    ap.add_argument("--param", nargs="*", default=[], help="SimParams fields after the build, "
+                    "e.g. fluid_wall_density=true 'fluid_cohesion_fade=[0.2,0.5]'")
     ap.add_argument("--export", default=None, help="frames to write, start:stop:step[,...] (default: all)")
     args = ap.parse_args()
 
@@ -53,6 +55,11 @@ def main():
         kwargs[k] = json.loads(v)
     mod = load_scene_module(args.scene)
     scene = mod.build(**kwargs)
+    for kv in args.param:
+        k, v = kv.split("=", 1)
+        if not hasattr(scene.params, k):
+            raise SystemExit(f"SimParams has no field '{k}'")
+        setattr(scene.params, k, json.loads(v))
     t0 = time.perf_counter()
     world = World(scene)
     print(f"[sim] {scene.name}: {world.n} particles (capacity {world.capacity}), hash grid "
