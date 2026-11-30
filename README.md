@@ -88,11 +88,12 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r0.sh` | capacity: time, GPU memory, export size and water-surface time at the target resolutions; A/B of the render fixes |
 | `r1.sh` | fixed physics at 2–3 mm, whitewater and wet maps, A/B of surface treatments, whitewater, wet surfaces, caustics, motion blur |
 | `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, sound events, camera paths, storyboards; the benchmarks on the frozen code |
-| `r4.sh` | every shot at half resolution with its sound, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
-| `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` |
+| `r4.sh` | the scenes' current shots (framings edited after r2 need no new simulation), storyboards, every shot at half resolution with its sound, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
+| `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
 
-The recordings in `assets/audio/` are not in git: copy that folder to the server (or download the
-files listed by `audio/library.py` there).
+The final simulations' options live in `experiments/final_sims.sh` (`BALLOON_R`, `BACKYARD_R`: give
+r4 and final the values r2 ran with). The recordings in `assets/audio/` are not in git: copy that
+folder to the server (or download the files listed by `audio/library.py` there).
 
 ```bash
 # play with a scene in real time (coarser particles for interactive rates)

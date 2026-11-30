@@ -2,7 +2,8 @@
 # Round 2 on the 8xA100 server: the physics at the final resolution, then the final simulations and
 # everything the renders take from them. From the repository root:
 #
-#   bash experiments/r2.sh                       (BALLOON_R=0.001 BACKYARD_R=0.002 by default)
+#   bash experiments/r2.sh                       (BALLOON_R=0.001 BACKYARD_R=0.002 by default, see
+#                                                 final_sims.sh; give r4.sh and final.sh the same)
 #
 # 1. checks at the final resolution: the balloon bursts with the water keeping its shape
 #    (tests/check_burst.py), the dart crosses a ball of water and flies on (tests/check_dart.py)
@@ -16,8 +17,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 PY=.venv/bin/python
 OUT=renders/ab/r2
-BALLOON_R=${BALLOON_R:-0.001}
-BACKYARD_R=${BACKYARD_R:-0.002}
+source experiments/final_sims.sh
 mkdir -p "$OUT"
 $PY scripts/fetch_assets.py --check || exit 1  # the scenes' props, skies and textures must be there
 pids=()
@@ -36,10 +36,8 @@ waitall() {
 
 bg 0 check_burst.log $PY tests/check_burst.py --radius "$BALLOON_R"
 bg 1 check_dart.log $PY tests/check_dart.py --radius "$BALLOON_R"
-bg 2 sim_balloon.log $PY scripts/sim.py scenes/balloon.py --frames 640 --set radius="$BALLOON_R" --precision f64 \
-    --export shots --out out/balloon_final
-bg 3 sim_backyard.log $PY scripts/sim.py scenes/backyard.py --frames 600 --set radius="$BACKYARD_R" --precision f64 \
-    --export shots --out out/backyard_final
+bg 2 sim_balloon.log $PY scripts/sim.py "${BALLOON_SIM[@]}" --frames 640 --export shots --out out/balloon_final
+bg 3 sim_backyard.log $PY scripts/sim.py "${BACKYARD_SIM[@]}" --frames 600 --export shots --out out/backyard_final
 waitall
 
 gpu=0

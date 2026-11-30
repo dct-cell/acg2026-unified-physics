@@ -16,6 +16,8 @@ VIDEO=(--res 1920 1080 --gpus 8 --device CUDA)
 mkdir -p renders/final
 $PY scripts/fetch_assets.py --check || exit 1
 [ -x "${BLENDER:-}" ] || { echo "export BLENDER=/path/to/blender-4.2/blender first"; exit 1; }
+source experiments/final_sims.sh
+refresh_render_settings  # shots and looks as the scenes have them now (no new simulation)
 for s in balloon backyard; do
     $PY scripts/make_video.py "out/${s}_final" --shots --look "experiments/looks/final_$s.json" --samples "$SAMPLES" \
         "${VIDEO[@]}" --out "renders/final/$s" 2>&1 | tee "renders/final/make_video_$s.log"
