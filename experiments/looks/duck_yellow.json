@@ -1,0 +1,2 @@
+{"material_overrides": [{"match": "rubber_duck_toy", "hue_shift": 14, "saturation": 1.15, "coat": 0.2,
+                         "coat_roughness": 0.1}]}

@@ -80,17 +80,17 @@ def dart(r, position, velocity, angular_velocity=(0.0, 0.0, 0.0), release_time=0
                              name="dart", release_time=release_time, sharp=True, root=ROOT)
 
 
-def tub_water(d):
+def tub_water(d, depth=TUB_WATER):
     """Lattice points of the water in the tub, half a spacing away from the floor and the sloped wall."""
     g = np.arange(-TUB_R1, TUB_R1, d) + 0.5 * d
-    x, y, h = (a.reshape(-1) for a in np.meshgrid(g, g, np.arange(0.5 * d, TUB_WATER, d), indexing="ij"))
+    x, y, h = (a.reshape(-1) for a in np.meshgrid(g, g, np.arange(0.5 * d, depth, d), indexing="ij"))
     slope = (TUB_R1 - TUB_R0) / (TUB_RIM - TUB_FLOOR)
     keep = np.hypot(x, y) < TUB_R0 + slope * h - 0.5 * d
     return np.stack([x[keep], y[keep], TUB_FLOOR + h[keep]], 1)
 
 
 def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5, crack_strain: float = 0.95,
-          stretch_compliance: float = 0.03) -> Scene:
+          stretch_compliance: float = 0.03, tub_depth: float = TUB_WATER) -> Scene:
     prm = SimParams(
         radius=radius,
         fps=480,
@@ -132,7 +132,7 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
     g = np.stack(np.meshgrid(*[np.arange(-k, k + 1)] * 3, indexing="ij"), -1).reshape(-1, 3) * d
     inner = size - (prm.shell_thickness + 1.0) * radius
     sc.add_fluid_points(CENTER + g[(g ** 2).sum(1) < inner * inner])
-    sc.add_fluid_points(tub_water(d))
+    sc.add_fluid_points(tub_water(d, tub_depth))
 
     # the dart: thrown from the right at the balloon's centre, spinning slowly about its axis
     aim = (CENTER - DART_START) / np.linalg.norm(CENTER - DART_START)

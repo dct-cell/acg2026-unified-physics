@@ -1,0 +1,22 @@
+{
+ "name": "r0_looks",
+ "res": [960, 540],
+ "samples": 128,
+ "sims": {
+  "balloon": {"path": "out/balloon", "frames": [150, 380, 430, 540], "crop": [0.3, 0.25, 0.7, 0.75]},
+  "backyard": {"path": "out/backyard_hr", "frames": [252, 435, 560], "crop": [0.25, 0.35, 0.75, 0.95]}
+ },
+ "mesh": {"dir": "mesh_ab", "params": {}},
+ "variants": [
+  {"name": "old look", "set": ["water.shadows=tinted", "cycles.animated_seed=false", "cycles.adaptive_threshold=0.01"]},
+  {"name": "new default"},
+  {"name": "MNEE caustics", "set": ["water.shadows=caustics"]},
+  {"name": "Khronos neutral", "set": ["view_transform=Khronos PBR Neutral", "look=None"]},
+  {"name": "AgX punchy", "set": ["look=AgX - Punchy"]},
+  {"name": "exposure 0", "set": ["exposure=0"]},
+  {"name": "duck yellow", "look": ["experiments/looks/duck_yellow.json"], "only": ["backyard"]},
+  {"name": "sun plus 35 deg", "set": ["sun.azimuth_offset=35"], "only": ["backyard"]},
+  {"name": "sun minus 35 deg", "set": ["sun.azimuth_offset=-35"], "only": ["backyard"]},
+  {"name": "512 spp", "samples": 512}
+ ]
+}

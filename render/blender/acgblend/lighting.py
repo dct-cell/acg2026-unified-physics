@@ -108,9 +108,10 @@ def setup_world(cfg):
         irradiance, d = hdri_sun(env.image, clamp)
         rot = Matrix.Rotation(-math.radians(cfg["hdri_rotation"]), 3, "Z")
         to_sun = rot @ d
-        if "elevation" in s or "azimuth" in s:  # move the sun, keep its light (e.g. into a tub a low sun would
-            el = math.radians(s["elevation"]) if "elevation" in s else math.asin(to_sun.z)  # leave in shadow)
-            az = math.radians(s["azimuth"]) if "azimuth" in s else math.atan2(to_sun.y, to_sun.x)
+        if s.keys() & {"elevation", "azimuth", "azimuth_offset"}:  # move the sun, keep its light (e.g. into
+            el = math.radians(s["elevation"]) if "elevation" in s else math.asin(to_sun.z)  # a tub that a low sun
+            az = math.radians(s["azimuth"]) if "azimuth" in s else math.atan2(to_sun.y, to_sun.x)  # leaves in shade)
+            az += math.radians(s.get("azimuth_offset", 0.0))
             to_sun = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
         clip = nt.nodes.new("ShaderNodeVectorMath")
         clip.operation = "MINIMUM"

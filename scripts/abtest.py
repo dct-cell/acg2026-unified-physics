@@ -94,6 +94,9 @@ class GpuPool:
 def plan(exp: dict):
     """(reconstruction jobs, render jobs) of an experiment."""
     recon, renders = {}, []
+    slugs = [slug(v["name"]) for v in exp["variants"]]
+    if len(set(slugs)) != len(slugs):
+        raise SystemExit(f"variant names must differ in letters and digits: {slugs}")
     base_mesh = exp.get("mesh", {"dir": "mesh_ab", "params": {}})
     for var in exp["variants"]:
         mesh = var.get("mesh", base_mesh)

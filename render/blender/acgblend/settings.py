@@ -18,7 +18,8 @@ DEFAULTS = {
     "hdri": "studio_small_03_2k.hdr", "hdri_strength": 1.0, "hdri_rotation": 0.0,
     "sun": None,                      # {"elevation", "azimuth", "strength", "angle", "color"} or
                                       # {"from_hdri": clamp} -> sun lamp extracted from the HDRI; an extra
-                                      # "elevation" / "azimuth" there moves it (same light and colour)
+                                      # "elevation" / "azimuth" there moves it (same light and colour),
+                                      # "azimuth_offset" turns it from where the HDRI has it (degrees)
     "exposure": 0.0,
     "view_transform": "AgX",          # or "Khronos PBR Neutral" (keeps base colours), "Filmic", "Standard";
     "look": "AgX - Medium High Contrast",  # looks belong to a view transform ("None" for the others)
@@ -48,7 +49,7 @@ DEFAULTS = {
 }
 
 OPTIONAL = {  # settings that are None by default, and the keys they accept when given
-    "sun": {"from_hdri", "scale", "angle", "elevation", "azimuth", "strength", "color"},
+    "sun": {"from_hdri", "scale", "angle", "elevation", "azimuth", "azimuth_offset", "strength", "color"},
     "floor": {"texture", "scale", "size", "z"},
 }
 LIST_ITEMS = {  # keys the dicts of list settings accept

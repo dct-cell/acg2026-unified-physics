@@ -80,12 +80,13 @@ def main():
 
     import taichi as ti
 
-    t_sim = 0.0
+    t_sim, frame_ms = 0.0, []
     for fr in range(args.frames):
         t1 = time.perf_counter()
         world.step_frame()
         ti.sync()
-        t_sim += time.perf_counter() - t1
+        frame_ms.append(1000 * (time.perf_counter() - t1))
+        t_sim += frame_ms[-1] / 1000
         if writer and (export is None or fr in export):
             writer.put(fr, world.export_frame())
         if viewer and (fr % args.snap == 0 or fr == args.frames - 1):
@@ -97,7 +98,9 @@ def main():
     if writer:
         writer.close()
     if args.frames:
-        print(f"[sim] done: {args.frames} frames in {t_sim:.1f}s ({1000 * t_sim / args.frames:.1f} ms/frame)")
+        steady = float(np.median(frame_ms[min(3, len(frame_ms) - 1):]))  # the first frames compile kernels
+        print(f"[sim] done: {args.frames} frames in {t_sim:.1f}s ({1000 * t_sim / args.frames:.1f} ms/frame, "
+              f"steady {steady:.1f} ms/frame, {world.n} particles)")
 
 
 if __name__ == "__main__":
