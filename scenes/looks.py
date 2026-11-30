@@ -1,9 +1,10 @@
 """Shared render looks (the Blender settings stored in Scene.render); scenes copy one and tweak it.
 
-Every key is documented in render/blender/render.py (DEFAULTS).
+Every key is documented in render/blender/acgblend/settings.py (DEFAULTS); the renderer rejects
+unknown keys.
 """
 
-import copy
+from acgsim.config import deep_merge
 
 CREAM, TERRACOTTA, TEAL, MUSTARD = (0.62, 0.55, 0.42), (0.36, 0.06, 0.02), (0.01, 0.12, 0.14), (0.50, 0.28, 0.02)
 HAMMOCK_STRIPES = [[0.0, CREAM], [0.12, TERRACOTTA], [0.2, CREAM], [0.28, TEAL], [0.42, CREAM],
@@ -31,18 +32,8 @@ _STUDIO = {
 
 
 def garden(**overrides) -> dict:
-    return _merged(_GARDEN, overrides)
+    return deep_merge(_GARDEN, overrides, strict=False)  # scenes add keys the look does not set
 
 
 def studio(**overrides) -> dict:
-    return _merged(_STUDIO, overrides)
-
-
-def _merged(base, overrides):
-    look = copy.deepcopy(base)
-    for k, v in overrides.items():
-        if isinstance(v, dict) and isinstance(look.get(k), dict):
-            look[k].update(v)
-        else:
-            look[k] = v
-    return look
+    return deep_merge(_STUDIO, overrides, strict=False)

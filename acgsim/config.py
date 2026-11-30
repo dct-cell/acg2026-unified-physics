@@ -1,0 +1,116 @@
+"""Configuration helpers shared by the simulator, the post-processing tools and the Blender scripts.
+
+Pure Python (no NumPy or Taichi), so Blender's own Python can import it.
+
+    parse_frames("0:390:2,390:480:1")   frames of a spec, in the order listed
+    deep_merge(base, override)          settings layered over defaults; unknown keys are errors
+    set_path(cfg, "water.density", 1.2) one override given on the command line
+    Stamp(directory, params)            parameters stored next to generated files, so a directory
+                                        never mixes files made with different settings
+"""
+
+import copy
+import hashlib
+import json
+from pathlib import Path
+
+
+def parse_frames(spec: str) -> list:
+    """Frames of 'start:stop:step[,start:stop:step...]' (Python range semantics per segment).
+
+    'a' alone is the single frame a and 'a:b' has step 1. Frames come in the order listed; a frame
+    listed twice is kept once (at its first position).
+    """
+    frames, seen = [], set()
+    for seg in spec.split(","):
+        seg = seg.strip()
+        if not seg:
+            continue
+        parts = [int(v) for v in seg.split(":")]
+        if len(parts) == 1:
+            parts = [parts[0], parts[0] + 1, 1]
+        elif len(parts) == 2:
+            parts.append(1)
+        if len(parts) != 3 or parts[2] == 0:
+            raise ValueError(f"bad frame segment '{seg}'")
+        for f in range(*parts):
+            if f not in seen:
+                seen.add(f)
+                frames.append(f)
+    return frames
+
+
+def deep_merge(base: dict, override: dict, strict: bool = True, _path: str = "") -> dict:
+    """A copy of `base` with `override` merged in: nested dicts merge key by key, other values
+    (numbers, lists, None) are replaced. With strict=True a key that `base` does not have is an
+    error, so a misspelt setting fails loudly instead of silently changing nothing."""
+    out = copy.deepcopy(base)
+    for key, value in override.items():
+        if strict and key not in out:
+            raise KeyError(f"unknown setting '{_path}{key}'")
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value, strict, f"{_path}{key}.")
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def set_path(cfg: dict, dotted: str, value) -> None:
+    """cfg['a']['b'] = value for dotted = 'a.b'; every key on the way must already exist."""
+    keys = dotted.split(".")
+    node = cfg
+    for k in keys[:-1]:
+        if not isinstance(node.get(k), dict):
+            raise KeyError(f"unknown setting '{dotted}'")
+        node = node[k]
+    if keys[-1] not in node:
+        raise KeyError(f"unknown setting '{dotted}'")
+    node[keys[-1]] = value
+
+
+def parse_assignment(text: str):
+    """'water.density=1.2' -> ('water.density', 1.2); the value is JSON, or a plain string."""
+    key, _, raw = text.partition("=")
+    if not key or not _:
+        raise ValueError(f"expected key=value, got '{text}'")
+    try:
+        return key.strip(), json.loads(raw)
+    except json.JSONDecodeError:
+        return key.strip(), raw
+
+
+def digest(obj) -> str:
+    """Short, stable hash of JSON-serialisable parameters."""
+    blob = json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode()
+    return hashlib.sha1(blob).hexdigest()[:12]
+
+
+class Stamp:
+    """Parameters of the files in a directory (written to <directory>/<name>).
+
+    Tools that skip files which already exist call `check(reuse=True)` first: matching parameters
+    allow reuse, while different (or unknown) parameters next to existing files stop the run
+    instead of silently mixing frames made with old and new settings.
+    """
+
+    def __init__(self, directory, params: dict, name: str = "params.json"):
+        self.path = Path(directory) / name
+        self.params = params
+        self.hash = digest(params)
+
+    def check(self, has_files: bool, force: bool = False) -> None:
+        if self.path.exists():
+            old = json.loads(self.path.read_text()).get("hash")
+            if old == self.hash or force:
+                self.write()
+                return
+            raise SystemExit(f"{self.path.parent} holds files made with other parameters "
+                             f"({old} != {self.hash}); use another output directory or --force")
+        if has_files and not force:
+            raise SystemExit(f"{self.path.parent} holds files of unknown parameters; "
+                             f"use another output directory or --force")
+        self.write()
+
+    def write(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps({"hash": self.hash, "params": self.params}, indent=1, default=str))

@@ -240,93 +240,53 @@ def vertex_normals(verts, faces):
     return vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
 
 
-def write_ply(path, verts, faces, normals=None):
-    """Binary little-endian PLY (Blender's importer reads normals if present)."""
-    n, m = len(verts), len(faces)
-    header = ["ply", "format binary_little_endian 1.0", f"element vertex {n}",
-              "property float x", "property float y", "property float z"]
-    vdt = [("x", "<f4"), ("y", "<f4"), ("z", "<f4")]
-    if normals is not None:
-        header += ["property float nx", "property float ny", "property float nz"]
-        vdt += [("nx", "<f4"), ("ny", "<f4"), ("nz", "<f4")]
-    header += [f"element face {m}", "property list uchar int vertex_indices", "end_header"]
-    v = np.empty(n, dtype=vdt)
-    v["x"], v["y"], v["z"] = verts[:, 0], verts[:, 1], verts[:, 2]
-    if normals is not None:
-        v["nx"], v["ny"], v["nz"] = normals[:, 0], normals[:, 1], normals[:, 2]
-    f = np.empty(m, dtype=[("n", "u1"), ("i", "<i4", (3,))])
-    f["n"] = 3
-    f["i"] = faces
-    with open(path, "wb") as fh:
-        fh.write(("\n".join(header) + "\n").encode("ascii"))
-        fh.write(v.tobytes())
-        fh.write(f.tobytes())
-
-
-def frame_list(spec: str):
-    """'0:390:2,390:480:1' -> sorted unique frame numbers (python range semantics per segment)."""
-    frames = set()
-    for seg in spec.split(","):
-        a, b, c = (int(v) for v in seg.split(":"))
-        frames.update(range(a, b, c))
-    return sorted(frames)
-
-
-def fluid_count(npz_path) -> int:
-    """Number of fluid particles in an exported frame, read from the .npy header only."""
-    import zipfile
-
-    with zipfile.ZipFile(npz_path) as z, z.open("fluid_x.npy") as fh:
-        major, _ = np.lib.format.read_magic(fh)
-        read_header = np.lib.format.read_array_header_1_0 if major == 1 else np.lib.format.read_array_header_2_0
-        shape, _, _ = read_header(fh)
-    return int(shape[0])
-
-
 def main():
     import argparse
-    import json
     import time
 
     ap = argparse.ArgumentParser(description="Reconstruct the water surface of every exported frame")
     ap.add_argument("sim_dir")
     ap.add_argument("--frames", default=None, help="start:stop:step[,start:stop:step...] (default: all)")
+    ap.add_argument("--out", default="mesh", help="output directory inside sim_dir (one per parameter set)")
     ap.add_argument("--voxel", type=float, default=DEFAULT_VOXEL, help="voxel size in particle radii")
     ap.add_argument("--kernel", type=float, default=DEFAULT_KERNEL, help="kernel support in particle spacings")
     ap.add_argument("--iso", type=float, default=DEFAULT_ISO)
     ap.add_argument("--smooth", type=int, default=DEFAULT_SMOOTH, help="Taubin smoothing iterations")
     ap.add_argument("--isotropic", action="store_true", help="baseline: isotropic kernels")
     ap.add_argument("--skip-existing", action="store_true")
+    ap.add_argument("--force", action="store_true", help="write into a directory made with other parameters")
     ap.add_argument("--arch", default="gpu")
     args = ap.parse_args()
 
     from acgsim import ti_setup
+    from acgsim.config import Stamp, parse_frames
+    from acgsim.export import frame_files, load_meta, npz_shape, write_ply
 
-    ti_setup.init(args.arch)
     sim = Path(args.sim_dir)
-    meta = json.loads((sim / "scene.json").read_text())
-    files = sorted((sim / "frames").glob("*.npz"))
+    meta = load_meta(sim)
+    files = frame_files(sim)
     if args.frames:
-        wanted = frame_list(args.frames)
-        files = [f for f in files if int(f.stem) in wanted]
-    out = sim / "mesh"
-    out.mkdir(exist_ok=True)
-    if args.skip_existing:
-        files = [f for f in files if not (out / f"fluid_{f.stem}.ply").exists()]
+        files = {f: files[f] for f in parse_frames(args.frames) if f in files}
+    out = sim / args.out
+    params = {k: getattr(args, k) for k in ("voxel", "kernel", "iso", "smooth", "isotropic")}
+    Stamp(out, params).check(has_files=any(out.glob("fluid_*.ply")), force=args.force)
+    if args.skip_existing and not args.force:
+        files = {f: p for f, p in files.items() if not (out / f"fluid_{f:05d}.ply").exists()}
     if not files:
         return
-    cap = max(fluid_count(f) for f in files) + 1024
+    ti_setup.init(args.arch)
+    cap = max(npz_shape(p, "fluid_x")[0] for p in files.values()) + 1024
     r = meta["radius"]
     rec = AnisotropicReconstructor(r, cap, voxel=args.voxel * r, kernel_scale=args.kernel)
-    for f in files:
+    for f, path in sorted(files.items()):
         t0 = time.perf_counter()
-        pos = np.load(f)["fluid_x"]
+        pos = np.load(path)["fluid_x"]
         v, fc, nrm = rec.reconstruct(pos, iso=args.iso, anisotropic=not args.isotropic)
         if args.smooth and len(fc):
             v = taubin_smooth(v, fc, args.smooth)
             nrm = vertex_normals(v, fc)
-        write_ply(out / f"fluid_{f.stem}.ply", v, fc, nrm)
-        print(f"[recon] {f.stem}: {len(pos)} particles -> {len(fc)} triangles "
+        write_ply(out / f"fluid_{f:05d}.ply", v, fc, nrm)
+        print(f"[recon] {f:05d}: {len(pos)} particles -> {len(fc)} triangles "
               f"({time.perf_counter() - t0:.2f}s)", flush=True)
 
 

@@ -1,0 +1,46 @@
+"""The camera: a static pose, or a smooth path through key poses."""
+
+import bpy
+from mathutils import Vector
+
+from .common import link
+
+
+def smoothstep(a):
+    a = min(max(a, 0.0), 1.0)
+    return a * a * (3.0 - 2.0 * a)
+
+
+class CameraRig:
+    """Static camera, or a smooth path through key poses (location / target / lens per frame)."""
+
+    def __init__(self, cfg):
+        self.keys = cfg["camera_keys"]
+        c = cfg["camera"]
+        data = bpy.data.cameras.new("Camera")
+        data.sensor_width = 36.0
+        self.obj = link(bpy.data.objects.new("Camera", data))
+        bpy.context.scene.camera = self.obj
+        self.fstop = c.get("fstop", 0.0)
+        if not self.keys:
+            self.keys = [{"frame": 0, "location": c["location"], "target": c["target"], "lens": c["lens"]}]
+        if self.fstop > 0:
+            data.dof.use_dof = True
+            data.dof.aperture_fstop = self.fstop
+
+    def pose(self, frame):
+        ks = self.keys
+        if frame <= ks[0]["frame"] or len(ks) == 1:
+            a, b, t = ks[0], ks[0], 0.0
+        elif frame >= ks[-1]["frame"]:
+            a, b, t = ks[-1], ks[-1], 0.0
+        else:
+            j = next(i for i in range(1, len(ks)) if ks[i]["frame"] >= frame)
+            a, b = ks[j - 1], ks[j]
+            t = smoothstep((frame - a["frame"]) / (b["frame"] - a["frame"]))
+        loc = Vector(a["location"]).lerp(Vector(b["location"]), t)
+        tgt = Vector(a["target"]).lerp(Vector(b["target"]), t)
+        self.obj.location = loc
+        self.obj.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+        self.obj.data.lens = a["lens"] + (b["lens"] - a["lens"]) * t
+        self.obj.data.dof.focus_distance = (tgt - loc).length

@@ -1,0 +1,99 @@
+"""Frame specs, strict settings merges, parameter stamps and the file formats (acgsim/config.py, export.py).
+
+Run:  .venv/bin/python tests/test_settings.py
+"""
+
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from acgsim.config import Stamp, deep_merge, parse_assignment, parse_frames, set_path  # noqa: E402
+from acgsim.export import FrameWriter, frame_files, load_frame, npz_shape, read_ply, write_ply  # noqa: E402
+
+
+def test_frames():
+    assert parse_frames("0:6:2,6:9:1") == [0, 2, 4, 6, 7, 8]
+    assert parse_frames("5") == [5] and parse_frames("3:6") == [3, 4, 5]
+    assert parse_frames("0:4:1,2:6:1") == [0, 1, 2, 3, 4, 5]          # overlap kept once, in order
+    assert parse_frames("10:12:1,0:2:1") == [10, 11, 0, 1]             # listed order (replays)
+    try:
+        parse_frames("0:10:0")
+        raise AssertionError("step 0 must fail")
+    except ValueError:
+        pass
+    print("frames ok")
+
+
+def test_merge():
+    base = {"water": {"density": 2.0, "absorption": (1, 1, 1)}, "props": [], "sun": None}
+    out = deep_merge(base, {"water": {"density": 1.2}, "props": [{"path": "x"}], "sun": {"angle": 1}})
+    assert out["water"] == {"density": 1.2, "absorption": (1, 1, 1)} and out["props"] == [{"path": "x"}]
+    assert base["water"]["density"] == 2.0 and base["props"] == []  # inputs untouched
+    for bad in ({"watre": {}}, {"water": {"densty": 1.0}}):
+        try:
+            deep_merge(base, bad)
+            raise AssertionError(f"{bad} must fail")
+        except KeyError:
+            pass
+    set_path(out, "water.density", 3.0)
+    assert out["water"]["density"] == 3.0
+    assert parse_assignment("water.absorption=[0.7, 0.9, 1.0]") == ("water.absorption", [0.7, 0.9, 1.0])
+    assert parse_assignment("look=AgX - Punchy") == ("look", "AgX - Punchy")
+    print("merge ok")
+
+
+def test_stamp():
+    with tempfile.TemporaryDirectory() as tmp:
+        Stamp(tmp, {"a": 1}).check(has_files=False)
+        Stamp(tmp, {"a": 1}).check(has_files=True)            # same parameters: reuse allowed
+        for params, has_files in (({"a": 2}, True), ({"a": 2}, False)):
+            try:
+                Stamp(tmp, params).check(has_files=has_files)
+                raise AssertionError("different parameters must stop the run")
+            except SystemExit:
+                pass
+        Stamp(tmp, {"a": 2}).check(has_files=True, force=True)
+        Stamp(tmp, {"a": 2}).check(has_files=True)
+        other = Path(tmp) / "other"
+        other.mkdir()
+        try:
+            Stamp(other, {"a": 1}).check(has_files=True)        # files of unknown provenance
+            raise AssertionError("unstamped files must stop the run")
+        except SystemExit:
+            pass
+    print("stamp ok")
+
+
+def test_files():
+    rng = np.random.default_rng(0)
+    with tempfile.TemporaryDirectory() as tmp:
+        v = rng.normal(size=(50, 3)).astype(np.float32)
+        f = rng.integers(0, 50, size=(80, 3)).astype(np.int32)
+        n = rng.normal(size=(50, 3)).astype(np.float32)
+        vel = rng.normal(size=(50, 3)).astype(np.float32)
+        age = rng.uniform(size=50).astype(np.float32)
+        write_ply(Path(tmp) / "m.ply", v, f, n, {"velocity": vel, "age": age})
+        m = read_ply(Path(tmp) / "m.ply")
+        assert np.array_equal(m["vertices"], v) and np.array_equal(m["faces"], f)
+        assert np.array_equal(m["normals"], n) and np.array_equal(m["velocity"], vel) and np.array_equal(m["age"], age)
+
+        w = FrameWriter(Path(tmp) / "frames")
+        for k in (3, 7, 12):  # sparse export
+            w.put(k, {"fluid_x": np.full((k, 3), k, np.float32), "fluid_v": np.ones((k, 3), np.float16)})
+        w.close()
+        files = frame_files(tmp)
+        assert sorted(files) == [3, 7, 12] and npz_shape(files[7], "fluid_x") == (7, 3)
+        fr = load_frame(files[12])
+        assert fr["fluid_v"].dtype == np.float32 and fr["fluid_x"][0, 0] == 12
+        assert not list((Path(tmp) / "frames").glob("*.tmp"))
+    print("files ok")
+
+
+if __name__ == "__main__":
+    test_frames()
+    test_merge()
+    test_stamp()
+    test_files()
