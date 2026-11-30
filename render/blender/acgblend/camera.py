@@ -1,6 +1,7 @@
 """The camera: a static pose, or a smooth path through key poses."""
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 from .common import link
@@ -59,3 +60,34 @@ class CameraRig:
             for fc in idb.animation_data.action.fcurves:
                 for kp in fc.keyframe_points:
                     kp.interpolation = "LINEAR"
+
+
+class CameraPath(CameraRig):
+    """A shot's camera: per-frame poses from render/camera_track.py (<sim>/camera/<shot>.json).
+    Between the path's frames (e.g. the motion-blur neighbours of a shot that uses every second
+    frame) and past its ends the pose is extended linearly, so the camera blurs as it moves."""
+
+    def __init__(self, cfg, path):
+        super().__init__(cfg)
+        order = np.argsort(path["frames"])
+        self.frames = np.asarray(path["frames"], float)[order]
+        self.values = {k: np.asarray(path[k], float)[order] for k in ("location", "target", "lens", "focus")}
+        if path["fstop"] > 0:
+            self.obj.data.dof.use_dof = True
+            self.obj.data.dof.aperture_fstop = path["fstop"]
+        else:
+            self.obj.data.dof.use_dof = False
+
+    def at(self, key, frame):
+        v, f = self.values[key], self.frames
+        if len(f) == 1:
+            return v[0]
+        k = int(np.clip(np.searchsorted(f, frame), 1, len(f) - 1))
+        return v[k - 1] + (v[k] - v[k - 1]) * ((frame - f[k - 1]) / (f[k] - f[k - 1]))
+
+    def pose(self, frame):
+        loc, tgt = Vector(self.at("location", frame)), Vector(self.at("target", frame))
+        self.obj.location = loc
+        self.obj.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+        self.obj.data.lens = float(self.at("lens", frame))
+        self.obj.data.dof.focus_distance = float(self.at("focus", frame))

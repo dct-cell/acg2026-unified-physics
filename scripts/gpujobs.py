@@ -6,6 +6,31 @@ import subprocess
 import threading
 from pathlib import Path
 
+BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
+
+
+def blender(script, *args) -> list:
+    """Command line of a headless Blender running `script` with `args`. An exception in the script
+    fails the job (by default Blender would still exit with 0)."""
+    return [BLENDER, "-b", "--factory-startup", "--python-exit-code", "1", "-P", script, "--", *args]
+
+
+def describe(cmd) -> str:
+    """Short name of a job for the log: the script it runs on which simulation, the shot, the frames
+    (how many, for a list) and the output."""
+    script = next((k for k, c in enumerate(cmd) if c.endswith(".py")), 0)  # what runs, not the interpreter
+    opts = dict(zip(cmd, cmd[1:]))
+    first = cmd[script + 1] if script + 1 < len(cmd) else "-"
+    parts = [Path(cmd[script]).name, opts.get("--sim", "" if first.startswith("-") else first)]
+    if "--shot" in opts:
+        parts.append(f"shot {opts['--shot']}")
+    if "--frames" in opts:
+        spec = opts["--frames"]
+        parts.append(f"frames {spec}" if "," not in spec else f"{spec.count(',') + 1} frames")
+    if "--out" in opts:
+        parts.append(f"-> {opts['--out']}")
+    return " ".join(p for p in parts if p)
+
 
 class GpuPool:
     def __init__(self, gpus: int, dry_run: bool = False):
@@ -33,9 +58,7 @@ class GpuPool:
                 cmd, log = self.jobs.get_nowait()
             except queue.Empty:
                 return
-            script = next((k for k, c in enumerate(cmd) if c.endswith(".py")), 0)  # what runs, not the interpreter
-            name = " ".join([Path(cmd[script]).name] + cmd[script + 1:script + 4])
-            print(f"[gpu {gpu}] {name} ..." + (f" -> {log}" if log else ""), flush=True)
+            print(f"[gpu {gpu}] {describe(cmd)}" + (f" (log {log})" if log else ""), flush=True)
             if self.dry_run:
                 continue
             env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)) if self.gpus > 1 else None

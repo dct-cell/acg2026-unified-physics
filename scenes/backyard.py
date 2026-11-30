@@ -25,6 +25,30 @@ CORNER_PULL = 0.85        # corners end at this fraction of the flat sheet's hal
 RELEASE_TIME = 6.6        # the front-right corner slips off its post
 FRONT_RIGHT = 1           # index into the corner list of grid_cloth: (+x, -y)
 
+# The clip (make_video.py --shots): 60 frames per second, so every second frame played at 30 fps is
+# real time and every frame 2x slow motion. Ducks land at ~2.9, 3.6 and 4.3 s, the corner slips at 6.6 s.
+SHOTS = [
+    {"name": "opening", "frames": "0:160:2", "transition": "cut",  # the sheet droops, the can starts pouring
+     "camera": {"mode": "keys", "keys": [
+         {"frame": 0, "location": (-0.55, -2.90, 1.30), "target": (0.0, 0.0, 0.60), "lens": 40.0},
+         {"frame": 160, "location": (-0.42, -2.45, 1.12), "target": (0.0, 0.0, 0.55), "lens": 45.0}]}},
+    {"name": "ducks", "frames": "160:272:1", "transition": "cut",  # 2x: three ducks splash into the hammock
+     "camera": {"mode": "static", "location": (-0.50, -1.30, 1.05), "target": (0.0, 0.0, 0.45), "lens": 50.0,
+                "fstop": 4.0}},
+    {"name": "pour", "frames": "272:340:1", "transition": "cut",  # 2x: side-on to the stream where it lands,
+     "camera": {"mode": "static", "location": (0.43, -0.64, 0.95), "target": (-0.40, -0.08, 0.60), "lens": 42.0,
+                "fstop": 4.0}},                                     # high enough to see over the front edge
+    {"name": "slip", "frames": "360:470:1", "transition": "cut",  # 2x, low at the corner that slips
+     "camera": {"mode": "static", "location": (1.25, -1.35, 0.25), "target": (0.25, -0.25, 0.40), "lens": 28.0,
+                "fstop": 5.6}},
+    {"name": "cascade", "frames": "396:480:1", "transition": 0.3,  # 2x replay from the side
+     "camera": {"mode": "static", "location": (2.00, 0.45, 0.62), "target": (0.15, -0.15, 0.40), "lens": 30.0}},
+    {"name": "aftermath", "frames": "470:600:2", "transition": "cut",  # the wet deck, the ducks washed out
+     "camera": {"mode": "keys", "keys": [
+         {"frame": 470, "location": (-0.90, -2.20, 1.60), "target": (0.20, -0.30, 0.20), "lens": 30.0},
+         {"frame": 600, "location": (-0.80, -2.00, 1.45), "target": (0.20, -0.30, 0.20), "lens": 33.0}]}},
+]
+
 
 def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.6, n_ducks: int = 3,
           release: bool = True) -> Scene:
@@ -90,6 +114,7 @@ def build(radius: float = 0.0045, pour_start: float = 0.8, pour_stop: float = 5.
             {"frame": 430, "location": (-0.2, -2.35, 0.9), "target": (0.25, -0.15, 0.35), "lens": 38.0},
             {"frame": 600, "location": (0.0, -2.5, 0.95), "target": (0.3, -0.2, 0.25), "lens": 36.0},
         ],
+        shots=SHOTS,
         posts=[[float(x), float(y), POST_HEIGHT] for x, y, _ in c1],
         props=[{"path": str(CAN.relative_to(ROOT)), "matrix": M.tolist()}],
     )

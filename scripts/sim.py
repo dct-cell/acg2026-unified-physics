@@ -3,9 +3,11 @@
     python scripts/sim.py scenes/dam_break.py --frames 120 --out out/dam_break --snap 20
     python scripts/sim.py scenes/backyard.py --frames 0 --out out/backyard   # only refresh scene.json
     python scripts/sim.py scenes/balloon.py --frames 640 --out out/balloon --export 96:200:1,200:640:2
+    python scripts/sim.py scenes/balloon.py --frames 640 --out out/balloon --export shots
 
 Frames are written uncompressed on a background thread (acgsim/export.py); --export writes only
-the frames a video uses (large runs are limited by disk space, not by simulation time).
+the frames a video uses (large runs are limited by disk space, not by simulation time): a frame
+list, or "shots" for the frames of the scene's shot list (render settings "shots").
 """
 
 import argparse
@@ -41,7 +43,8 @@ def main():
     ap.add_argument("--set", nargs="*", default=[], help="scene build kwargs, e.g. radius=0.004")
     ap.add_argument("--param", nargs="*", default=[], help="SimParams fields after the build, "
                     "e.g. fluid_wall_density=true 'fluid_cohesion_fade=[0.2,0.5]'")
-    ap.add_argument("--export", default=None, help="frames to write, start:stop:step[,...] (default: all)")
+    ap.add_argument("--export", default=None, help="frames to write, start:stop:step[,...] or 'shots' "
+                    "(the frames of the scene's shots; default: all)")
     args = ap.parse_args()
 
     from acgsim import ti_setup
@@ -77,7 +80,10 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         (out / "scene.json").write_text(json.dumps(world.static_metadata()))
         writer = FrameWriter(out / "frames")
-        export = set(parse_frames(args.export)) if args.export else None
+        spec = ",".join(s["frames"] for s in scene.render.get("shots", [])) if args.export == "shots" else args.export
+        if args.export == "shots" and not spec:
+            raise SystemExit("--export shots: the scene has no shots")
+        export = set(parse_frames(spec)) if spec else None
     viewer = None
     if args.snap:
         from viewer.snapshot import Snapshotter

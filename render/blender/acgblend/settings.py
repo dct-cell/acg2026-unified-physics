@@ -1,6 +1,7 @@
 """Render settings: defaults, the scene's own settings (Scene.render in scenes/*.py) and command-line looks.
 
 Layers, later ones win:  DEFAULTS  <-  scene.json "render"  <-  --look a.json b.json  <-  --set a.b=v
+A shot (--shot name) adds its own "look" right above the scene's settings.
 
 Every key must exist in DEFAULTS (or in OPTIONAL for settings that are None by default), so a
 misspelt setting in a scene or a look file stops the render instead of silently changing nothing.
@@ -26,6 +27,12 @@ DEFAULTS = {
     "floor": None,                    # {"texture", "scale", "size", "z"}
     "camera": {"location": (2.0, -2.0, 1.2), "target": (0.0, 0.0, 0.3), "lens": 40.0, "fstop": 0.0},
     "camera_keys": None,              # [{"frame", "location", "target", "lens"}], smoothly interpolated
+    "shots": [],                      # [{"name", "frames", "camera", "focus", "look", "transition"}] the
+                                      # scene's clip, in order: frames (sim frames, e.g. "96:200:1"),
+                                      # camera (render/camera_track.py: static, keys or track), focus
+                                      # ("subject": on a tracked subject), look (settings layered over
+                                      # the scene's for this shot), transition into it ("cut" or
+                                      # seconds of crossfade)
     "preview_camera": None,           # {"pos", "look"}: GGUI snapshots and the live viewer, not Cycles
     "cloth": {"style": "fabric",      # "fabric" (texture below) or "latex" (plain glossy rubber in "color")
               "texture": "fabric_pattern_07", "tint": None, "uv_scale": 3.0, "sheen": 0.5,
@@ -71,6 +78,7 @@ OPTIONAL = {  # settings that are None by default, and the keys they accept when
 }
 LIST_ITEMS = {  # keys the dicts of list settings accept
     "material_overrides": {"match", "hue_shift", "saturation", "value", "roughness", "coat", "coat_roughness"},
+    "shots": {"name", "frames", "camera", "focus", "look", "transition"},
 }
 WATER_SHADOWS = ("clear", "tinted", "caustics")
 
@@ -97,8 +105,13 @@ def _assign(cfg: dict, dotted: str, value) -> None:
         set_path(cfg, dotted, value)
 
 
-def resolve(scene_render: dict, looks=(), assignments=()) -> dict:
-    """Effective settings of a render (see the module docstring)."""
+def resolve(scene_render: dict, looks=(), assignments=(), shot: str = None) -> dict:
+    """Effective settings of a render (see the module docstring); with `shot`, that shot's own look
+    is layered over the scene's settings, below the command line's looks and settings (which may
+    also define the shots)."""
+    if shot is not None:
+        own = find_shot(resolve(scene_render, looks, assignments), shot).get("look", {})
+        return resolve(_layer(_layer(DEFAULTS, scene_render), own), looks, assignments)
     cfg = _layer(DEFAULTS, scene_render)
     for path in looks:
         cfg = _layer(cfg, json.loads(Path(path).read_text()))
@@ -117,6 +130,13 @@ def resolve(scene_render: dict, looks=(), assignments=()) -> dict:
     if cfg["water"]["shadows"] not in WATER_SHADOWS:
         raise ValueError(f"water.shadows must be one of {WATER_SHADOWS}")
     return cfg
+
+
+def find_shot(cfg: dict, name: str) -> dict:
+    for shot in cfg["shots"]:
+        if shot["name"] == name:
+            return shot
+    raise KeyError(f"no shot named '{name}' (the scene has {[s['name'] for s in cfg['shots']]})")
 
 
 def parse_args(argv=None):
@@ -139,4 +159,6 @@ def parse_args(argv=None):
     ap.add_argument("--force", action="store_true", help="render into a directory made with other settings")
     ap.add_argument("--save-blend", action="store_true")
     ap.add_argument("--dump-scene", default=None, help="build the first frame, write a JSON summary, do not render")
+    ap.add_argument("--shot", default=None, help="render a shot of the scene: its look, and its camera path "
+                    "from <sim>/camera/<shot>.json (render/camera_track.py); --frames picks from its frames")
     return ap.parse_args(argv)

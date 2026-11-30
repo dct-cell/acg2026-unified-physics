@@ -80,6 +80,7 @@ def _object(ob):
 
 
 def dump_scene(path):
+    bpy.context.view_layer.update()  # matrix_world is only up to date after an evaluation
     sc = bpy.context.scene
     cy = sc.cycles
     out = {

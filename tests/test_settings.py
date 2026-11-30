@@ -3,6 +3,7 @@
 Run:  .venv/bin/python tests/test_settings.py
 """
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -67,6 +68,32 @@ def test_stamp():
     print("stamp ok")
 
 
+def test_shots():
+    """A shot's own look sits between the scene's settings and the command line's; shots may come
+    from a look file."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "render" / "blender"))
+    from acgblend.settings import resolve
+
+    shot = {"name": "close", "frames": "0:10", "camera": {"mode": "static"}, "transition": "cut",
+            "look": {"exposure": 1.0, "water": {"density": 3.0}}}
+    scene = {"exposure": 0.2, "water": {"density": 1.2}, "shots": [shot]}
+    assert resolve(scene)["exposure"] == 0.2
+    cfg = resolve(scene, shot="close")
+    assert cfg["exposure"] == 1.0 and cfg["water"]["density"] == 3.0
+    cfg = resolve(scene, assignments=["exposure=0.5"], shot="close")  # the command line wins
+    assert cfg["exposure"] == 0.5 and cfg["water"]["density"] == 3.0
+    with tempfile.TemporaryDirectory() as tmp:
+        look = Path(tmp) / "shots.json"
+        look.write_text(json.dumps({"shots": [dict(shot, name="wide", look={"exposure": -1.0})]}))
+        assert resolve({}, looks=[look], shot="wide")["exposure"] == -1.0
+        try:
+            resolve(scene, looks=[look], shot="close")  # the look file replaced the scene's shot list
+            raise AssertionError("a shot that is not in the list must fail")
+        except KeyError:
+            pass
+    print("shots ok")
+
+
 def test_files():
     rng = np.random.default_rng(0)
     with tempfile.TemporaryDirectory() as tmp:
@@ -96,4 +123,5 @@ if __name__ == "__main__":
     test_frames()
     test_merge()
     test_stamp()
+    test_shots()
     test_files()

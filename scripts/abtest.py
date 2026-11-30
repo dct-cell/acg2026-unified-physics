@@ -26,7 +26,6 @@ sheet_<sim>_crop.jpg (the "crop" region at full resolution) and summary.txt.
 
 import argparse
 import json
-import os
 import platform
 import re
 import sys
@@ -35,8 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from gpujobs import GpuPool  # noqa: E402
-BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
+from gpujobs import GpuPool, blender  # noqa: E402
 CELL_W = 640
 
 
@@ -142,10 +140,11 @@ def main():
         var = job["variant"]
         target = out / slug(var["name"]) / job["sim"]
         cells[(var["name"], job["sim"])] = target
-        cmd = [BLENDER, "-b", "--factory-startup", "-P", ROOT / "render/blender/render.py", "--",
-               "--sim", job["path"], "--frames", ",".join(str(f) for f in job["frames"]),
-               "--samples", var.get("samples", exp.get("samples", 128)), "--res", *var.get("res", exp.get("res", [960, 540])),
-               "--out", target, "--device", args.device, "--mesh-dir", job["mesh_dir"], "--skip-existing"]
+        cmd = blender(ROOT / "render/blender/render.py", "--sim", job["path"],
+                      "--frames", ",".join(str(f) for f in job["frames"]),
+                      "--samples", var.get("samples", exp.get("samples", 128)),
+                      "--res", *var.get("res", exp.get("res", [960, 540])),
+                      "--out", target, "--device", args.device, "--mesh-dir", job["mesh_dir"], "--skip-existing")
         cmd += ["--timeline", var["timeline"]] if var.get("timeline") else []
         cmd += ["--look", *var["look"]] if var.get("look") else []
         cmd += ["--set", *var["set"]] if var.get("set") else []

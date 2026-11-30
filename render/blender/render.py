@@ -1,6 +1,6 @@
 """Headless Blender (4.2 LTS, Cycles) renderer for acgsim exports.
 
-    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P render/blender/render.py -- \
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P render/blender/render.py -- \
         --sim out/backyard --frames 0:600:2 --samples 128 --res 1920 1080 --out renders/backyard
 
 Reads  <sim>/scene.json              static data + the scene's "render" settings (acgblend/settings.py)
@@ -13,6 +13,7 @@ The scene is built by the acgblend package next to this script; --dump-scene wri
 of it instead of rendering (for checking what a change to the renderer does).
 """
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -25,15 +26,15 @@ for _p in (str(ROOT), str(HERE)):
 
 import bpy  # noqa: E402
 
-from acgblend.camera import CameraRig  # noqa: E402
+from acgblend.camera import CameraPath, CameraRig  # noqa: E402
 from acgblend.dump import dump_scene  # noqa: E402
 from acgblend.dynamic import ClothView, RigidViews, WaterView, WhitewaterView  # noqa: E402
 from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import add_floor, add_glass_tank, add_posts, add_props, add_strings  # noqa: E402
-from acgblend.settings import parse_args, resolve  # noqa: E402
+from acgblend.settings import find_shot, parse_args, resolve  # noqa: E402
 from acgblend.wet import WetView  # noqa: E402
-from acgsim.config import Stamp, parse_frames  # noqa: E402
+from acgsim.config import Stamp, digest, parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
 
 import numpy as np  # noqa: E402
@@ -66,11 +67,22 @@ def main():
     args = parse_args()
     sim = Path(args.sim)
     meta = load_meta(sim)
-    cfg = resolve(meta.get("render", {}), args.look, args.assignments)
+    cfg = resolve(meta.get("render", {}), args.look, args.assignments, shot=args.shot)
     out_dir = Path(args.out or ROOT / "renders" / meta["name"])
     args.mesh_dir = args.mesh_dir or cfg["surface"]["dir"]
     files = frame_files(sim)
     wanted = [f for f in parse_frames(args.frames) if f in files]
+    path = None
+    if args.shot:  # the shot's frames are the timeline, its camera path comes from render/camera_track.py
+        shot = find_shot(cfg, args.shot)
+        in_shot = set(parse_frames(shot["frames"]))
+        wanted = [f for f in wanted if f in in_shot]
+        args.timeline = args.timeline or shot["frames"]
+        path_file = sim / "camera" / f"{args.shot}.json"
+        path = json.loads(path_file.read_text()) if path_file.exists() else {}
+        if path.get("shot") != digest(shot):
+            raise SystemExit(f"{path_file} is missing or was made for another version of the shot: "
+                             f"python render/camera_track.py {sim} --shots {args.shot} (with the same --look/--set)")
     if not args.dump_scene:
         stamp = Stamp(out_dir, {"sim": str(sim.resolve()), "mesh_dir": args.mesh_dir, "res": list(args.res),
                                 "samples": args.samples, "settings": cfg}, name="look.json")
@@ -80,7 +92,7 @@ def main():
     setup_cycles(args, cfg)
     setup_color(cfg)
     setup_world(cfg)
-    camera = CameraRig(cfg)
+    camera = CameraPath(cfg, path) if path else CameraRig(cfg)
     add_floor(cfg)
     add_posts(cfg)
     add_strings(cfg)

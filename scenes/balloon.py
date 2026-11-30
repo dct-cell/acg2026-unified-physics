@@ -40,6 +40,32 @@ DART_SPEED = 6.0
 TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
 TUB_WATER = 0.24           # depth of the water standing in the tub (crown and jet rise above the rim)
 
+# The clip (make_video.py --shots): 480 frames per second, so every frame played at 30 fps is 16x
+# slow motion and every second frame 8x. The sun is low behind the tub to the left of the front
+# camera (azimuth ~ -145 deg): the replay and the tub shots look into it, so latex and water glow.
+SHOTS = [
+    {"name": "pop", "frames": "100:200:1", "transition": "cut",  # the dart flies in from the right
+     "camera": {"mode": "static", "location": (-0.06, -0.95, 1.37), "target": (0.06, 0.0, 1.40), "lens": 60.0,
+                "fstop": 4.0}},
+    {"name": "replay", "frames": "128:240:1", "transition": 0.3,  # backlit: the rubber peels, the dart exits
+     "camera": {"mode": "static", "location": (0.50, 0.78, 1.30), "target": (0.0, 0.0, 1.38), "lens": 55.0,
+                "fstop": 4.0}},
+    {"name": "fall", "frames": "190:364:2", "transition": "cut", "focus": "subject",  # 8x, following the water
+     "camera": {"mode": "track", "subject": {"fluid_above": 0.45}, "offset": (-0.15, -0.95, 0.12),
+                "aim": (0.0, 0.0, -0.07), "lens": 45.0, "smooth": 0.02, "ease": 0.04, "fstop": 4.0}},
+    {"name": "impact", "frames": "352:480:1", "transition": "cut",  # low, into the sun: crater and crown
+     "camera": {"mode": "keys", "keys": [  # just high enough to see the water's surface over the near rim
+         {"frame": 352, "location": (0.60, 0.66, 0.52), "target": (0.0, 0.0, 0.38), "lens": 35.0},
+         {"frame": 480, "location": (0.52, 0.57, 0.50), "target": (0.0, 0.0, 0.38), "lens": 38.0}],
+         "fstop": 5.6}},
+    {"name": "crown", "frames": "362:470:1", "transition": 0.3,  # replay from above
+     "camera": {"mode": "static", "location": (-0.30, -0.62, 1.00), "target": (0.0, 0.0, 0.30), "lens": 42.0,
+                "fstop": 5.6}},
+    {"name": "jet", "frames": "470:640:1", "transition": "cut",  # the crater collapses into a central jet
+     "camera": {"mode": "static", "location": (-0.55, -0.75, 0.40), "target": (0.02, 0.0, 0.42), "lens": 40.0,
+                "fstop": 5.6}},
+]
+
 
 # The dart of scripts/make_dart.py (13 cm, tip along +x in model coordinates) as particles: its axis
 # and a ring around the tungsten barrel, which gives the fluid the barrel's real thickness and the
@@ -152,6 +178,7 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
             {"frame": 370, "location": (-0.3, -1.0, 1.08), "target": (0.0, 0.0, 0.24), "lens": 35.0},
             {"frame": 640, "location": (-0.25, -0.92, 1.02), "target": (0.0, 0.0, 0.26), "lens": 37.0},
         ],
+        shots=SHOTS,
         sun={"elevation": 42.0},  # a low sun would leave the water in the tub in the shadow of its wall
         cloth={"style": "latex", "color": (0.42, 0.0, 0.004), "roughness": 0.3, "translucency": 0.25,
                "thickness": 0.0006},
