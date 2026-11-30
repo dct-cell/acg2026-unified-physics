@@ -7,6 +7,7 @@ misspelt setting in a scene or a look file stops the render instead of silently 
 """
 
 import argparse
+import copy
 import json
 import sys
 from pathlib import Path
@@ -17,9 +18,10 @@ DEFAULTS = {
     "hdri": "studio_small_03_2k.hdr", "hdri_strength": 1.0, "hdri_rotation": 0.0,
     "sun": None,                      # {"elevation", "azimuth", "strength", "angle", "color"} or
                                       # {"from_hdri": clamp} -> sun lamp extracted from the HDRI; an extra
-                                      # "elevation" there raises it (same light, azimuth and colour)
+                                      # "elevation" / "azimuth" there moves it (same light and colour)
     "exposure": 0.0,
-    "look": "AgX - Medium High Contrast",
+    "view_transform": "AgX",          # or "Khronos PBR Neutral" (keeps base colours), "Filmic", "Standard";
+    "look": "AgX - Medium High Contrast",  # looks belong to a view transform ("None" for the others)
     "floor": None,                    # {"texture", "scale", "size", "z"}
     "camera": {"location": (2.0, -2.0, 1.2), "target": (0.0, 0.0, 0.3), "lens": 40.0, "fstop": 0.0},
     "camera_keys": None,              # [{"frame", "location", "target", "lens"}], smoothly interpolated
@@ -33,28 +35,69 @@ DEFAULTS = {
                                       # "knot" > 0 adds a lump of the cloth's material at the bottom
     "post_texture": "wood_planks_grey",
     "glass_tank": False,              # render the collider named "tank" as a glass aquarium
-    "water": {"absorption": (0.8, 0.95, 1.0), "density": 2.0},
+    "water": {"absorption": (0.8, 0.95, 1.0), "density": 2.0,
+              "shadows": "clear"},    # "clear": shadow rays cross the surface and the volume absorbs with
+                                      # depth; "tinted": one absorption tint per crossing (old look);
+                                      # "caustics": the sun refracted by the surface (Cycles MNEE)
     "props": [],                      # [{"path": glTF relative to repo, "matrix": 4x4}]
+    "material_overrides": [],         # [{"match": material name prefix, "hue_shift": degrees,
+                                      #   "saturation", "value", "roughness", "coat", "coat_roughness"}]
+                                      # adjustments of imported glTF materials (a rubber duck's colour)
+    "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
+               "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
 }
 
 OPTIONAL = {  # settings that are None by default, and the keys they accept when given
     "sun": {"from_hdri", "scale", "angle", "elevation", "azimuth", "strength", "color"},
     "floor": {"texture", "scale", "size", "z"},
 }
+LIST_ITEMS = {  # keys the dicts of list settings accept
+    "material_overrides": {"match", "hue_shift", "saturation", "value", "roughness", "coat", "coat_roughness"},
+}
+WATER_SHADOWS = ("clear", "tinted", "caustics")
+
+
+def _layer(cfg: dict, override: dict) -> dict:
+    """deep_merge, except that the OPTIONAL dicts may gain keys (checked against OPTIONAL afterwards)."""
+    out = deep_merge(cfg, {k: v for k, v in override.items() if k not in OPTIONAL})
+    for key in OPTIONAL.keys() & override.keys():
+        value = override[key]
+        if isinstance(value, dict) and isinstance(out[key], dict):
+            out[key] = deep_merge(out[key], value, strict=False)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def _assign(cfg: dict, dotted: str, value) -> None:
+    key, _, rest = dotted.partition(".")
+    if key in OPTIONAL and rest:
+        if cfg[key] is None:
+            cfg[key] = {}
+        cfg[key][rest] = value
+    else:
+        set_path(cfg, dotted, value)
 
 
 def resolve(scene_render: dict, looks=(), assignments=()) -> dict:
     """Effective settings of a render (see the module docstring)."""
-    cfg = deep_merge(DEFAULTS, scene_render)
+    cfg = _layer(DEFAULTS, scene_render)
     for path in looks:
-        cfg = deep_merge(cfg, json.loads(Path(path).read_text()))
+        cfg = _layer(cfg, json.loads(Path(path).read_text()))
     for text in assignments:
-        set_path(cfg, *parse_assignment(text))
+        _assign(cfg, *parse_assignment(text))
     for key, allowed in OPTIONAL.items():
         if cfg[key] is not None:
             unknown = set(cfg[key]) - allowed
             if unknown:
                 raise KeyError(f"unknown setting(s) {sorted(unknown)} in '{key}'")
+    for key, allowed in LIST_ITEMS.items():
+        for item in cfg[key]:
+            unknown = set(item) - allowed
+            if unknown:
+                raise KeyError(f"unknown setting(s) {sorted(unknown)} in an entry of '{key}'")
+    if cfg["water"]["shadows"] not in WATER_SHADOWS:
+        raise ValueError(f"water.shadows must be one of {WATER_SHADOWS}")
     return cfg
 
 

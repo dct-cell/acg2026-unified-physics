@@ -53,6 +53,7 @@ def _node_tree(nt):
 
 def _object(ob):
     entry = {"type": ob.type, "parent": ob.parent.name if ob.parent else None,
+             "caustics": [ob.cycles.is_caustics_caster, ob.cycles.is_caustics_receiver],
              "matrix_world": _plain([list(r) for r in ob.matrix_world]),
              "materials": [s.material.name if s.material else None for s in ob.material_slots],
              "modifiers": [{"type": m.type, **{p.identifier: _plain(getattr(m, p.identifier))
@@ -69,6 +70,7 @@ def _object(ob):
                          "uv_layers": [u.name for u in me.uv_layers]}
     elif ob.type == "LIGHT":
         entry["light"] = {k: _plain(getattr(ob.data, k)) for k in ("type", "energy", "color", "angle")}
+        entry["light"]["caustics"] = ob.data.cycles.is_caustics_light
     elif ob.type == "CAMERA":
         cam = ob.data
         entry["camera"] = {"lens": _plain(cam.lens), "sensor_width": _plain(cam.sensor_width),

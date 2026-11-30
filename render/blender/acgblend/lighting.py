@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 from .common import ASSETS, link
 
 
-def setup_cycles(args):
+def setup_cycles(args, cfg):
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.render.resolution_x, sc.render.resolution_y = args.res
@@ -19,7 +19,7 @@ def setup_cycles(args):
     cy = sc.cycles
     cy.samples = args.samples
     cy.use_adaptive_sampling = True
-    cy.adaptive_threshold = 0.01
+    cy.adaptive_threshold = cfg["cycles"]["adaptive_threshold"]
     cy.use_denoising = True
     cy.denoiser = "OPENIMAGEDENOISE"
     cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"
@@ -29,10 +29,10 @@ def setup_cycles(args):
     cy.glossy_bounces = 8
     cy.transmission_bounces = 24
     cy.transparent_max_bounces = 16
-    cy.caustics_reflective = False   # caustics are faked by tinted shadow rays (see water_material)
+    cy.caustics_reflective = False   # path-traced caustics are noise; see water.shadows for the options
     cy.caustics_refractive = False
-    cy.blur_glossy = 0.5
-    cy.sample_clamp_indirect = 8.0
+    cy.blur_glossy = cfg["cycles"]["blur_glossy"]
+    cy.sample_clamp_indirect = cfg["cycles"]["clamp_indirect"]
     sc.render.use_persistent_data = True
     prefs = bpy.context.preferences.addons["cycles"].preferences
     try:
@@ -47,9 +47,20 @@ def setup_cycles(args):
 
 def setup_color(cfg):
     vs = bpy.context.scene.view_settings
-    vs.view_transform = "AgX"
+    vs.view_transform = cfg["view_transform"]
     vs.look = cfg["look"]
     vs.exposure = cfg["exposure"]
+
+
+def setup_caustics(water_obj):
+    """Shadow caustics (Cycles MNEE): the sun is refracted by the water surface onto every other mesh."""
+    for ob in bpy.context.scene.objects:
+        if ob is water_obj:
+            ob.cycles.is_caustics_caster = True
+        elif ob.type == "MESH":
+            ob.cycles.is_caustics_receiver = True
+        elif ob.type == "LIGHT":
+            ob.data.cycles.is_caustics_light = True
 
 
 def hdri_sun(image, clamp):
@@ -97,8 +108,9 @@ def setup_world(cfg):
         irradiance, d = hdri_sun(env.image, clamp)
         rot = Matrix.Rotation(-math.radians(cfg["hdri_rotation"]), 3, "Z")
         to_sun = rot @ d
-        if "elevation" in s:  # e.g. light the water inside a tub that a low sun would leave in shadow
-            el, az = math.radians(s["elevation"]), math.atan2(to_sun.y, to_sun.x)
+        if "elevation" in s or "azimuth" in s:  # move the sun, keep its light (e.g. into a tub a low sun would
+            el = math.radians(s["elevation"]) if "elevation" in s else math.asin(to_sun.z)  # leave in shadow)
+            az = math.radians(s["azimuth"]) if "azimuth" in s else math.atan2(to_sun.y, to_sun.x)
             to_sun = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
         clip = nt.nodes.new("ShaderNodeVectorMath")
         clip.operation = "MINIMUM"

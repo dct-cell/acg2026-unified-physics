@@ -28,7 +28,8 @@ import bpy  # noqa: E402
 from acgblend.camera import CameraRig  # noqa: E402
 from acgblend.dump import dump_scene  # noqa: E402
 from acgblend.dynamic import ClothView, RigidViews, WaterView  # noqa: E402
-from acgblend.lighting import setup_color, setup_cycles, setup_world  # noqa: E402
+from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
+from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import add_floor, add_glass_tank, add_posts, add_props, add_strings  # noqa: E402
 from acgblend.settings import parse_args, resolve  # noqa: E402
 from acgsim.config import Stamp, parse_frames  # noqa: E402
@@ -59,7 +60,7 @@ def main():
         stamp.check(has_files=any(out_dir.glob("*.png")), force=args.force)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    setup_cycles(args)
+    setup_cycles(args, cfg)
     setup_color(cfg)
     setup_world(cfg)
     camera = CameraRig(cfg)
@@ -73,6 +74,9 @@ def main():
     cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"])
               for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
     bodies = RigidViews(meta)
+    adjust_materials(cfg["material_overrides"])
+    if cfg["water"]["shadows"] == "caustics":
+        setup_caustics(water.obj)
 
     for fi in wanted:
         target = out_dir / f"{fi:05d}.png"
@@ -85,6 +89,7 @@ def main():
             cv.update(fr)
         bodies.update(fr)
         camera.pose(fi)
+        bpy.context.scene.cycles.seed = fi if cfg["cycles"]["animated_seed"] else 0
         if args.dump_scene:
             dump_scene(args.dump_scene)
             return

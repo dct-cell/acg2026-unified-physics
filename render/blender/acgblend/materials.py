@@ -159,6 +159,14 @@ def fabric_material(c):
 
 
 def water_material(w):
+    """Clear water: a smooth dielectric surface (IOR 1.333) around an absorbing volume.
+
+    A refractive surface casts a black shadow unless caustics are traced, so by default shadow rays
+    pass straight through it ("clear"; the volume still absorbs them with depth: deep water shades
+    more than a puddle). "tinted" also tints them once per crossing (the old look: thin puddles came
+    out green). "caustics" keeps the real surface for shadow rays and lets Cycles' MNEE find the
+    refracted sun paths (setup_caustics).
+    """
     mat = bpy.data.materials.new("Water")
     mat.use_nodes = True
     nt = mat.node_tree
@@ -168,16 +176,18 @@ def water_material(w):
     bsdf.inputs["Roughness"].default_value = 0.0
     bsdf.inputs["IOR"].default_value = 1.333
     bsdf.inputs["Transmission Weight"].default_value = 1.0
-    # Shadow rays pass straight through (tinted): bright, caustic-like light below the water instead
-    # of the black shadow a refractive surface casts when caustics are off.
-    path = nt.nodes.new("ShaderNodeLightPath")
-    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
-    transp.inputs["Color"].default_value = (*w["absorption"], 1.0)
-    mix = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs["Fac"])
-    nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
-    nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
-    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    if w["shadows"] == "caustics":
+        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    else:
+        path = nt.nodes.new("ShaderNodeLightPath")
+        transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+        tint = w["absorption"] if w["shadows"] == "tinted" else (1.0, 1.0, 1.0)
+        transp.inputs["Color"].default_value = (*tint, 1.0)
+        mix = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs["Fac"])
+        nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
+        nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
+        nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
     vol = nt.nodes.new("ShaderNodeVolumeAbsorption")
     vol.inputs["Color"].default_value = (*w["absorption"], 1.0)
     vol.inputs["Density"].default_value = w["density"]
@@ -197,3 +207,36 @@ def glass_material():
     nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], nt.nodes["Material Output"].inputs["Surface"])
     return mat
+
+
+def adjust_materials(overrides):
+    """Apply material_overrides to the imported glTF materials whose names start with `match`:
+    hue / saturation / value of the base colour, and roughness and clear-coat values."""
+    for o in overrides:
+        for mat in bpy.data.materials:
+            if not mat.name.startswith(o["match"]) or not mat.use_nodes:
+                continue
+            nt = mat.node_tree
+            bsdf = next((n for n in nt.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled"), None)
+            if bsdf is None:
+                continue
+            hsv = (o.get("hue_shift", 0.0), o.get("saturation", 1.0), o.get("value", 1.0))
+            if hsv != (0.0, 1.0, 1.0):
+                base = bsdf.inputs["Base Color"]
+                node = nt.nodes.new("ShaderNodeHueSaturation")
+                node.inputs["Hue"].default_value = 0.5 + hsv[0] / 360.0  # 0.5 = unchanged
+                node.inputs["Saturation"].default_value = hsv[1]
+                node.inputs["Value"].default_value = hsv[2]
+                if base.is_linked:
+                    nt.links.new(base.links[0].from_socket, node.inputs["Color"])
+                else:
+                    node.inputs["Color"].default_value = base.default_value
+                nt.links.new(node.outputs["Color"], base)
+            if o.get("roughness") is not None:
+                rough = bsdf.inputs["Roughness"]
+                for link in list(rough.links):
+                    nt.links.remove(link)
+                rough.default_value = o["roughness"]
+            if o.get("coat"):
+                bsdf.inputs["Coat Weight"].default_value = o["coat"]
+                bsdf.inputs["Coat Roughness"].default_value = o.get("coat_roughness", 0.05)
