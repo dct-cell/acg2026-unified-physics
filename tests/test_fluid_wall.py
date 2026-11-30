@@ -18,7 +18,7 @@ from acgsim import ti_setup  # noqa: E402
 ti_setup.init(sys.argv[1] if len(sys.argv) > 1 else "gpu")
 import taichi as ti  # noqa: E402
 
-from acgsim.scene import FLUID, PLANE, TUB, Collider, Scene, SimParams  # noqa: E402
+from acgsim.scene import PLANE, TUB, Collider, Scene, SimParams  # noqa: E402
 from acgsim.world import World  # noqa: E402
 from scenes.balloon import TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM, tub_water  # noqa: E402
 

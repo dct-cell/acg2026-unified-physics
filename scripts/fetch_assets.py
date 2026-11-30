@@ -96,10 +96,20 @@ def main():
         download(info["url"], base / f"{name}.gltf")
         for rel, inc in info.get("include", {}).items():
             download(inc["url"], base / rel)
-    (ROOT / "assets/CREDITS.md").write_text(
-        "# Third-party assets\n\nAll HDRIs, textures and models are from Poly Haven (https://polyhaven.com), "
-        "licensed CC0.\n\n" + "\n".join(f"- {n}" for n in [*HDRIS, *TEXTURES, *MODELS]) + "\n")
+    (ROOT / "assets/CREDITS.md").write_text(credits())
     print("done")
+
+
+def credits() -> str:
+    """assets/CREDITS.md: the Poly Haven assets, and the Freesound recordings the sound may use."""
+    sys.path.insert(0, str(ROOT))
+    from audio.library import RECORDINGS
+
+    return ("# Third-party assets\n\nAll HDRIs, textures and models are from Poly Haven (https://polyhaven.com), "
+            "licensed CC0.\n\n" + "\n".join(f"- {n}" for n in [*HDRIS, *TEXTURES, *MODELS]) + "\n\n"
+            "Sound recordings (optional, see audio/library.py) are from Freesound (https://freesound.org), "
+            "licensed CC0.\n\n" + "\n".join(f"- \"{r.title}\" by {r.user}, {r.url}: {r.use}"
+                                            for r in RECORDINGS.values()) + "\n")
 
 
 if __name__ == "__main__":

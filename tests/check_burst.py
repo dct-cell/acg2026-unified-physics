@@ -12,7 +12,8 @@ unless the water keeps the balloon's shape until it is free (radius of gyration 
 ~20 m/s by design; at 16x slow motion that is a peel of under a second). A slow crack lets the still
 stretched latex squeeze the water out of the opening (see scenes/balloon.py). The time step follows
 the radius (substeps = 0.02 / r), and so does the latex's mass per vertex: worth checking before a
-final run at a new resolution. At r = 3 mm: free after ~45 ms, the water spread by ~1 %.
+final run at a new resolution. At r = 3 mm: free after ~45 ms, the water spread by ~1 %; at
+r = 1.5 mm: free after ~35 ms, spread by ~0.4 %.
 """
 
 import sys
