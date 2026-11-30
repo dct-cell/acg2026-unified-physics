@@ -22,6 +22,9 @@ too few neighbours) is only kept in part:
     lc = fluid_cohesion * lambda   between water particles: acts like surface tension, so jets stay
                                    connected and pools settle into smooth surfaces
     la = fluid_adhesion * lambda   between water and solid particles: how much water clings to a body
+With fluid_cohesion_fade = (lo, hi), lc is further scaled by smoothstep((rho_i / rho0 - lo) / (hi - lo)):
+a one-particle filament (rho / rho0 ~ 0.2) then has no cohesion and breaks up, as a real one pinches
+into droplets within milliseconds; the surface of bulk water (~0.5-0.7) keeps most of it.
 Both partners of a pair read the same stored value, so every pair term is equal and opposite and
 momentum is conserved. After the position solve, vorticity confinement and XSPH viscosity modify
 the velocities.
@@ -87,6 +90,8 @@ class FluidSolver:
         self.xsph_rate = prm.xsph
         self.cohesion = float(prm.fluid_cohesion)
         self.adhesion = self.cohesion if prm.fluid_adhesion is None else float(prm.fluid_adhesion)
+        self.fading = bool(prm.fluid_cohesion_fade)
+        self.fade = tuple(float(v) for v in prm.fluid_cohesion_fade) if self.fading else (0.0, 1.0)
         self.walls = world.collider_shapes
         self.n_walls = self.walls.count if prm.fluid_wall_density else 0
         d = 2.0 * r
@@ -234,7 +239,11 @@ class FluidSolver:
             lam_c = -C / den
             lam_a = lam_c
             if C < 0.0:  # under-dense (free surface / spray): weak cohesion and adhesion only
-                lam_c = -(C * (self.cohesion * tension)) / den
+                share = 1.0
+                if ti.static(self.fading):
+                    t = ti.min(ti.max((rho / self.rho0 - self.fade[0]) / (self.fade[1] - self.fade[0]), 0.0), 1.0)
+                    share = t * t * (3.0 - 2.0 * t)
+                lam_c = -(C * (self.cohesion * tension * share)) / den
                 lam_a = -(C * (self.adhesion * tension)) / den
         self.lam_s[k] = lam_c
         self.lam_a_s[k] = lam_a

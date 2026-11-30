@@ -38,7 +38,7 @@ DART_START = CENTER + np.array([0.30, -0.06, 0.01])
 DART_SPEED = 6.0
 # the inside of the wooden tub (measured on its mesh): floor top, inner radius at the floor and the rim
 TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
-TUB_WATER = 0.14           # depth of the water standing in the tub
+TUB_WATER = 0.24           # depth of the water standing in the tub (crown and jet rise above the rim)
 
 
 # The dart of scripts/make_dart.py (13 cm, tip along +x in model coordinates) as particles: its axis
