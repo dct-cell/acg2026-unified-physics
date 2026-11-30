@@ -14,8 +14,10 @@ two octaves lower and four times longer; see audio/synth.py for how). Replays so
           barely heard)
   loud    as the mechanical energy it dissipates: amplitude (E / 1 J)^0.4 (impacts and the pour per
           frame, drops by their kinetic energy, bodies 1/2 m dv^2); bubbles share the energy of the
-          splashes of their frame (they are air those splashes trapped), bigger ones more (a^2);
-          LEVELS per kind (render settings audio.gains adds dB) for how well each radiates
+          splashes of their frame (they are air those splashes trapped), bigger ones more (a^2), all
+          but the pour's (which are in its own sound); short sounds come at a peak of 1, continuous
+          ones (the pour) at an RMS of 1; LEVELS per kind (render settings audio.gains adds dB) for
+          how well each radiates
   what    recordings (audio/library.py) for the pop, the snap-back, big splashes, ducks plopping in,
           the ring, the pour and the garden when they are there, else audio/synth.py
   shots   crossfades fade the sound with the picture; at a cut the sounds of the shot ring on for
@@ -48,7 +50,7 @@ PEAK = 10 ** (-1.0 / 20)  # -1 dBFS
 LEVELS = {  # dB: how well each kind radiates, relative to splashes of the same energy; the pop (a water
     # balloon stores ~10 J and lets it go in ~5 ms), the snap, the slip, the clink and the whoosh have
     # no energy of their own here and sit where they belong in the scene (balanced on balloon and backyard)
-    "impacts": 0.0, "pour": 0.0, "bubbles": -6.0, "drops": 0.0, "hits": 0.0, "pop": 12.0, "snap": 0.0,
+    "impacts": 0.0, "pour": -14.0, "bubbles": -6.0, "drops": 0.0, "hits": 0.0, "pop": 4.0, "snap": 10.0,
     "slip": 0.0, "clink": -10.0, "whoosh": -10.0, "garden": 0.0,
 }
 E_REF = 1.0             # J: an event dissipating this much sounds at its kind's level ...
@@ -327,10 +329,11 @@ class Score:
                 track.add(sound, when, e["x"], e["t"], self.level[kind])
 
     def _bubble_energies(self):
-        """Every bubble sample with its share of the energy of the splashes (impacts and the pour) since
-        the frame before: by a^2 among the samples of its frame."""
+        """Every bubble sample with its share of the energy of the splashes since the frame before: by a^2
+        among the samples of its frame. The pour's own bubbles are its sound already (recorded, or the
+        bubble cloud of synth.stream), so only the other impacts count."""
         times = np.asarray(self.ev.get("times") or [], float)
-        water = [(e["t"], e["energy"]) for kind in ("impacts", "pour") for e in self.rows(kind)]
+        water = [(e["t"], e["energy"]) for e in self.rows("impacts")]
         wt = np.array([w[0] for w in water]) if water else np.zeros(0)
         we = np.array([w[1] for w in water]) if water else np.zeros(0)
         by_frame = {}
@@ -362,16 +365,17 @@ class Score:
         if not power.any():
             return
         p = float(np.median(pitch[power > 0]))
-        energy = np.maximum(ndimage.uniform_filter1d(power, 3), 0.0) * frame * p  # J per video frame
+        steady = ndimage.uniform_filter1d(power, max(3, int(round(0.25 / frame))))  # a pour sounds steady
+        energy = np.maximum(steady, 0.0) * frame * p  # J per video frame
         env = np.interp(np.arange(int(n * frame * SR)) / SR, (np.arange(n) + 0.5) * frame,
                         [amp(e) for e in energy])
         bed = self.lib.bed("pour")
         if bed is not None:
-            sound = np.resize(varispeed(bed.mean(1), SR / p), len(env)) * env
+            sound = np.resize(varispeed(bed.mean(1), SR / p), len(env))
         else:  # bubbles at a rate that follows the power
-            rates = np.maximum(ndimage.uniform_filter1d(power, 3), 0.0) / max(power.max(), 1e-9) * 400.0
+            rates = np.maximum(steady, 0.0) / max(steady.max(), 1e-9) * 400.0
             sound = synth.stream(SR / p, rates, frame * p, self.rng)[:len(env)]
-            sound = sound * env[:len(sound)]
+        sound = synth.unit_rms(sound) * env[:len(sound)]  # a continuous sound: its level is its RMS
         centre = (where[power > 0] * power[power > 0, None]).sum(0) / power.sum()
         t_mid = float(np.mean([e["t"] for e in rows]))
         track.add(sound, 0.0, centre, t_mid, self.level["pour"])

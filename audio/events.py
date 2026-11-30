@@ -21,7 +21,7 @@ Read from the exported frames in order (and from the whitewater stage, if it ran
            at rest that suddenly moves was thrown (releases)
   flights  the speed of every rigid body over time (fast ones whoosh)
   tears    cloth triangles torn, bursts within 30 ms merged (a balloon popping)
-  snaps    cloth kinetic energy collapsing within 20 ms after a fast peak (rubber slapping back)
+  snaps    cloth kinetic energy halving within 50 ms after a fast peak (rubber slapping back)
   slips    pinned cloth corners that come loose, and clinks where they come down on the deck
 Times are simulated seconds (an exported frame f is the state at time (f + 1) / fps).
 
@@ -331,17 +331,19 @@ class Detector:
         return round(float(np.sum(density)) * (2 * self.r) ** 3, 6)
 
     def _snaps(self):
-        """Peaks of a cloth's mean |v|^2 above 9 (3 m/s) that fall below 40 % within 20 ms."""
+        """Peaks of a cloth's mean |v|^2 above 9 (3 m/s) that fall below half within 50 ms: the snap is
+        where it falls fastest (the rubber running into itself)."""
         for ci, series in self.cloth_energy.items():
             t = np.array([s[0] for s in series])
             e = np.array([s[1] for s in series])
             last = -np.inf
             for k in range(1, len(t) - 1):
-                if e[k] < 9.0 or e[k] < e[k - 1] or e[k] < e[k + 1] or t[k] - last < 0.05:
+                if e[k] < 9.0 or e[k] < e[k - 1] or e[k] < e[k + 1] or t[k] - last < 0.1:
                     continue
-                after = np.flatnonzero((t > t[k]) & (t <= t[k] + 0.02))
-                if len(after) and e[after].min() < 0.4 * e[k]:
-                    j = after[np.argmin(e[after])]
+                after = np.flatnonzero((t > t[k]) & (t <= t[k] + 0.05))
+                if len(after) and e[after].min() < 0.5 * e[k]:
+                    span = np.r_[k, after[:np.argmin(e[after]) + 1]]
+                    j = span[1:][np.argmin(np.diff(e[span]) / np.diff(t[span]))]
                     last = t[k]
                     self.out["snaps"].append({"t": round(float(t[j]), 6), "cloth": ci,
                                               "x": np.round(series[j][2], 4).tolist(), "energy": round(float(e[k]), 3)})
