@@ -14,6 +14,7 @@ cd "$(dirname "$0")/.."
 PY=.venv/bin/python
 OUT=renders/ab/r0
 $PY scripts/fetch_assets.py --check || exit 1  # the scenes' props, skies and textures must be there
+[ -x "${BLENDER:-}" ] || { echo "export BLENDER=/path/to/blender-4.2/blender first"; exit 1; }
 mkdir -p "$OUT/capacity"
 { date; hostname; nvidia-smi --query-gpu=index,name,memory.total,memory.used --format=csv; free -g; df -h . /tmp; nproc; } \
     > "$OUT/system.txt" 2>&1

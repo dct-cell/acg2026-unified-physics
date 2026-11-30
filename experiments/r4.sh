@@ -16,6 +16,7 @@ AUTHOR=${AUTHOR:-Your Name}
 VIDEO=(--res 960 540 --gpus 8 --device CUDA)
 mkdir -p "$OUT"
 $PY scripts/fetch_assets.py --check || exit 1
+[ -x "${BLENDER:-}" ] || { echo "export BLENDER=/path/to/blender-4.2/blender first"; exit 1; }
 for s in balloon backyard; do
     $PY scripts/make_video.py "out/${s}_final" --shots --look "experiments/looks/final_$s.json" --samples 64 \
         "${VIDEO[@]}" --out "renders/preview/$s" 2>&1 | tee "$OUT/make_video_$s.log"

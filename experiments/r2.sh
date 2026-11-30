@@ -9,6 +9,8 @@
 # 2. the final simulations, in double precision, exporting only the frames the shots show
 # 3. per simulation: whitewater and wet maps (sequential passes), sound events, camera paths and a
 #    storyboard of every shot; make_video.py reuses all of it (its stamps match)
+# 4. the benchmarks on the frozen code (scripts/bench.py, alone on the machine: CPU timings too),
+#    for the report: bench/results and bench/figs, also copied into renders/ab/r2/bench
 # Everything to look at ends up in renders/ab/r2 (a few MB): copy that folder back.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -58,4 +60,6 @@ done
 grep -h "done:" "$OUT"/sim_*.log > "$OUT/sim_summary.txt" 2>/dev/null
 for s in balloon backyard; do echo "out/${s}_final $(du -sh "out/${s}_final/frames" | cut -f1)"; done > "$OUT/export_size.txt"
 tail -n 3 "$OUT"/check_*.log "$OUT"/events_*.log > "$OUT/checks_summary.txt" 2>/dev/null
+CUDA_VISIBLE_DEVICES=0 $PY scripts/bench.py all > "$OUT/bench.log" 2>&1 || echo "the benchmarks failed: see $OUT/bench.log"
+mkdir -p "$OUT/bench" && cp -r bench/results bench/figs "$OUT/bench/"
 echo "done: copy $OUT back"
