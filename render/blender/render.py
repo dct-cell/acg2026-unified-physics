@@ -156,8 +156,10 @@ def main():
         if args.dump_scene:
             dump_scene(args.dump_scene)
             return
-        bpy.context.scene.render.filepath = str(target)
+        partial = target.with_name(f"partial_{target.name}")  # renamed when whole: a killed job leaves no
+        bpy.context.scene.render.filepath = str(partial)       # half-written frame for --skip-existing
         bpy.ops.render.render(write_still=True)
+        partial.replace(target)
         print(f"[render] frame {fi} done in {time.perf_counter() - t0:.1f}s", flush=True)
     if args.save_blend:
         bpy.ops.wm.save_as_mainfile(filepath=str(out_dir / "scene.blend"))

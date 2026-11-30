@@ -118,10 +118,13 @@ def write_ply(path, verts, faces, normals=None, attributes=None) -> None:
     header = ["ply", "format binary_little_endian 1.0", f"element vertex {n}"]
     header += [f"property float {k}" for k in cols]
     header += [f"element face {m}", "property list uchar int vertex_indices", "end_header"]
-    with open(path, "wb") as fh:
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")  # renamed when whole, as in save_npz
+    with open(tmp, "wb") as fh:
         fh.write(("\n".join(header) + "\n").encode("ascii"))
         fh.write(v.tobytes())
         fh.write(f.tobytes())
+    os.replace(tmp, path)
 
 
 def read_ply(path) -> dict:
