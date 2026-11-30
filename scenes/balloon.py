@@ -41,13 +41,43 @@ TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
 TUB_WATER = 0.14           # depth of the water standing in the tub
 
 
-def dart_points(d):
-    """Dart particles in model coordinates (tip along +x): the shaft axis and the four flights."""
-    pts = [(x, 0.0, 0.0) for x in np.arange(0.004, 0.13, d)]
-    for x in np.arange(0.006, 0.034, d):
-        for r in np.arange(0.007, 0.016, d):
-            pts += [(x, r, 0.0), (x, -r, 0.0), (x, 0.0, r), (x, 0.0, -r)]
-    return np.asarray(pts)
+# The dart of scripts/make_dart.py (13 cm, tip along +x in model coordinates) as particles: its axis
+# and a ring around the tungsten barrel, which gives the fluid the barrel's real thickness and the
+# body a well-defined roll. Masses are those of a real ~20 g dart, so the centre of mass sits in the
+# barrel. The flights are only drawn: a real flight is 0.4 mm thin and barely touches the water,
+# while as particles it would be a 2r-thick plate that stops the dart inside the water ball.
+DART_AXIS = (0.004, 0.127)            # first and last axis particle (x, m)
+BARREL = (0.056, 0.100, 0.0036)       # tungsten barrel: x from, x to, radius
+DART_MASS = {"point": 0.0010, "barrel": 0.0170, "shaft": 0.0015}  # kg (steel, tungsten, shaft + flights)
+
+
+def dart_particles(r):
+    """Particles (model coordinates) and per-particle densities of the dart for particle radius r."""
+    d = 2.0 * r
+    n = int(round((DART_AXIS[1] - DART_AXIS[0]) / d)) + 1
+    axis = np.stack([np.linspace(*DART_AXIS, n), np.zeros(n), np.zeros(n)], 1)
+    x0, x1, radius = BARREL
+    ring_r = max(radius - r, 0.5 * d)  # fluid particles keep 2r from these centres: surface at ~radius
+    nx = max(2, int(round((x1 - x0) / d)) + 1)
+    na = max(4, int(round(2.0 * np.pi * ring_r / d)))
+    xs, ang = np.linspace(x0, x1, nx), np.arange(na) * 2.0 * np.pi / na
+    ring = np.stack([np.repeat(xs, na), ring_r * np.tile(np.cos(ang), nx), ring_r * np.tile(np.sin(ang), nx)], 1)
+    pts = np.concatenate([axis, ring])
+    part = np.where(pts[:, 0] > x1, "point", np.where(pts[:, 0] >= x0, "barrel", "shaft"))
+    density = np.array([DART_MASS[p] / ((part == p).sum() * d ** 3) for p in part])
+    return pts, density
+
+
+def dart(r, position, velocity, angular_velocity=(0.0, 0.0, 0.0), release_time=0.0):
+    """The dart as a sharp rigid body, its tip pointing along `velocity`."""
+    aim = np.asarray(velocity, float) / np.linalg.norm(velocity)
+    turn = np.cross([1.0, 0.0, 0.0], aim)  # the model's tip points along +x
+    R = rotation_matrix(turn, np.degrees(np.arctan2(np.linalg.norm(turn), aim[0]))) if np.linalg.norm(turn) > 1e-12 \
+        else np.eye(3)
+    pts, density = dart_particles(r)
+    return rigid_from_points(pts, DART, density=float(np.average(density)), particle_density=density,
+                             position=position, rotation=R, velocity=velocity, angular_velocity=angular_velocity,
+                             name="dart", release_time=release_time, sharp=True, root=ROOT)
 
 
 def tub_water(d):
@@ -106,13 +136,9 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
 
     # the dart: thrown from the right at the balloon's centre, spinning slowly about its axis
     aim = (CENTER - DART_START) / np.linalg.norm(CENTER - DART_START)
-    turn = np.cross([1.0, 0.0, 0.0], aim)  # the model's tip points along +x
-    R = rotation_matrix(turn, np.degrees(np.arctan2(np.linalg.norm(turn), aim[0])))
     flight_time = np.linalg.norm(CENTER - DART_START) / DART_SPEED
     velocity = aim * DART_SPEED + np.array([0.0, 0.0, 0.5 * 9.81 * flight_time])  # aim off the gravity drop
-    sc.add_rigid(rigid_from_points(dart_points(d), DART, density=3000, position=DART_START, rotation=R,
-                                   velocity=velocity, angular_velocity=aim * 25.0, name="dart",
-                                   release_time=THROW_TIME, sharp=True, root=ROOT))
+    sc.add_rigid(dart(radius, DART_START, velocity, angular_velocity=aim * 25.0, release_time=THROW_TIME))
 
     sc.add_collider(Collider(PLANE, a=(0, 0, 0), b=(0, 0, 1), name="deck", friction=0.4))
     sc.add_collider(Collider(TUB, a=(0, 0, TUB_FLOOR), b=(TUB_R0, TUB_R1, TUB_RIM - TUB_FLOOR), name="tub",
