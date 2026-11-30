@@ -86,17 +86,33 @@ def backdrop(clip, t, dim=0.35):
     return Image.eval(img.filter(ImageFilter.GaussianBlur(18)), lambda v: int(v * dim))
 
 
+def wrap(draw, text, face, width):
+    """The text broken into lines at spaces, each at most `width` pixels wide."""
+    lines = [""]
+    for word in text.split(" "):
+        trial = f"{lines[-1]} {word}".strip()
+        if lines[-1] and draw.textlength(trial, font=face) > width:
+            lines.append(word)
+        else:
+            lines[-1] = trial
+    return lines
+
+
 def card(ground, lines, type_):
-    """Lines of (text, size, bold, alpha) centred on the ground image."""
+    """Lines of (text, size, bold, alpha) centred on the ground image, long ones wrapped."""
     img = ground.copy()
     draw = ImageDraw.Draw(img)
-    faces = [type_.face(size, bold) for _, size, bold, _ in lines]
-    heights = [draw.textbbox((0, 0), text, font=f)[3] for (text, *_), f in zip(lines, faces)]
-    y = (SIZE[1] - sum(heights) - 30 * (len(lines) - 1)) / 2
-    for (text, _, _, alpha), face, h in zip(lines, faces, heights):
+    rows = []  # (text, face, alpha, gap after)
+    for text, size, bold, alpha in lines:
+        face = type_.face(size, bold)
+        parts = wrap(draw, text, face, 0.8 * SIZE[0])
+        rows += [(part, face, alpha, 12 if k < len(parts) - 1 else 30) for k, part in enumerate(parts)]
+    heights = [draw.textbbox((0, 0), text, font=face)[3] for text, face, _, _ in rows]
+    y = (SIZE[1] - sum(heights) - sum(gap for *_, gap in rows[:-1])) / 2
+    for (text, face, alpha, gap), h in zip(rows, heights):
         w = draw.textlength(text, font=face)
         draw.text(((SIZE[0] - w) / 2, y), text, font=face, fill=(int(255 * alpha),) * 3)
-        y += h + 30
+        y += h + gap
     return img
 
 
@@ -156,7 +172,8 @@ def clip_segment(clip, notes, target, tmp, type_):
     """A clip with its notes, each over its shot (faded in and out), the whole faded at both ends."""
     edit = Edit.read(Path(f"{clip}.edit.json"))
     video = Path(f"{clip}.mp4")
-    inputs, chain, last = ["-i", video], [], "[0:v]"
+    inputs, last = ["-i", video], "[base]"
+    chain = [f"[0:v]scale={SIZE[0]}:{SIZE[1]}:flags=lanczos,setsar=1[base]"]  # previews are rendered smaller
     k = 0
     for shot in edit.shots:
         if shot["name"] not in notes:
@@ -184,9 +201,11 @@ def clip_segment(clip, notes, target, tmp, type_):
 
 def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, type_):
     """One shot as the simulation (particles, left) and as rendered (right); the divider sweeps from
-    the right to the left over the shot, so it ends as the render."""
+    the right to the left over the shot, so it ends as the render. Graded as the shot was (the edit
+    records it; else the scene's grade)."""
     edit = Edit.read(Path(f"{clip}.edit.json"))
     shot = next(s for s in edit.shots if s["name"] == shot_name)
+    grade = shot.get("grade") or cfg["grade"]
     frames = [f for f in shot["frames"] if (Path(particles) / shot_name / f"{f:05d}.png").exists()]
     if len(frames) < len(shot["frames"]):
         raise SystemExit(f"{particles}/{shot_name} lacks {len(shot['frames']) - len(frames)} frames of the shot")
@@ -211,9 +230,13 @@ def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, typ
         img.save(seq / f"{k:05d}.png")
     seconds = len(frames) / FPS
     vf, af = fades(seconds)
-    ffmpeg(["-framerate", FPS, "-i", seq / "%05d.png", "-ss", f"{shot['start']:.3f}", "-t", f"{seconds:.3f}",
-            "-i", f"{clip}.mp4", "-map", "0:v", "-map", "1:a:0",
-            "-vf", ",".join([*grade_filters(cfg["grade"])[:-1], vf, "format=yuv420p"]), "-af", af, *ENCODE, target])
+    looks = [f for f in grade_filters(grade) if not f.startswith("format=")]
+    if has_audio(Path(f"{clip}.mp4")):
+        sound = ["-ss", f"{shot['start']:.3f}", "-t", f"{seconds:.3f}", "-i", f"{clip}.mp4"]
+    else:
+        sound = ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+    ffmpeg(["-framerate", FPS, "-i", seq / "%05d.png", *sound, "-map", "0:v", "-map", "1:a:0",
+            "-vf", ",".join([*looks, vf, "format=yuv420p"]), "-af", af, "-t", f"{seconds:.3f}", *ENCODE, target])
 
 
 def concat(parts, target):
