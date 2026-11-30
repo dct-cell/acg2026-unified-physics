@@ -50,6 +50,12 @@ DEFAULTS = {
                    "size_scale": 1.0,  # radius of the drawn spheres relative to the simulated size
                    "foam_color": (0.9, 0.92, 0.95)},
     "droplets": True,                 # draw the droplets that reconstruction took out of the surface
+    "wet": {"enabled": False, "dir": "wet",  # <sim>/<dir>/maps.npz (render/wetmaps.py)
+            "dry_time": 120.0,        # s, wood dries slowly
+            "darken": 0.45, "roughness": 0.2,  # wet wood: darker, smoother
+            "coat": 0.6,              # film of water on wet surfaces (clear coat, IOR 1.333)
+            "tub_material": "wooden_bucket",  # materials of the tub prop (name prefix)
+            "body_coat": 0.5},        # wet sheen of the rigid bodies (rubber ducks do not darken)
 }
 
 OPTIONAL = {  # settings that are None by default, and the keys they accept when given

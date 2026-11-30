@@ -32,6 +32,7 @@ from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_w
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import add_floor, add_glass_tank, add_posts, add_props, add_strings  # noqa: E402
 from acgblend.settings import parse_args, resolve  # noqa: E402
+from acgblend.wet import WetView  # noqa: E402
 from acgsim.config import Stamp, parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
 
@@ -76,6 +77,7 @@ def main():
     bodies = RigidViews(meta)
     whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])
     adjust_materials(cfg["material_overrides"])
+    wet = WetView(cfg, sim, bodies.bodies)
     if cfg["water"]["shadows"] == "caustics":
         setup_caustics(water.obj)
 
@@ -90,6 +92,7 @@ def main():
         for cv in cloths:
             cv.update(fr)
         bodies.update(fr)
+        wet.update(fi, float(fr["time"]))
         camera.pose(fi)
         bpy.context.scene.cycles.seed = fi if cfg["cycles"]["animated_seed"] else 0
         if args.dump_scene:
