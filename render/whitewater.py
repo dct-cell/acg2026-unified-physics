@@ -25,7 +25,10 @@ particles leave at the domain bounds. Emission rates are per unit volume of wate
 of (particle, frame, index), so the result does not depend on GPU thread order.
 
     python render/whitewater.py out/balloon --frames 96:640:1
-Writes <sim>/whitewater/NNNNN.npz: x, v (float16), kind (0 spray, 1 foam, 2 bubble), size (m), life.
+Writes <sim>/whitewater/NNNNN.npz: x, v (float16), kind (0 spray, 1 foam, 2 bubble), size (m), life;
+and for the sound (audio/events.py) what happened since the previous frame: born (the last `born`
+particles are new), and the drops of spray that came down, on water or on a solid: drops_x,
+drops_speed (m/s, float16), drops_solid.
 """
 
 import math
@@ -59,6 +62,7 @@ DEFAULTS = {
     "size": (0.0004, 0.0015),    # m, radius of a diffuse particle (random within the range)
     "max_particles": 4_000_000,
     "max_step": 1.0 / 2000.0,    # s, longest advection step
+    "max_drops": 200_000,        # drops recorded per frame (for the sound)
 }
 
 
@@ -115,8 +119,14 @@ class Whitewater:
         self.dsize = [ti.field(float, shape=self.m_max) for _ in range(2)]
         self.n_diffuse = ti.field(ti.i32, shape=())
         self.n_next = ti.field(ti.i32, shape=())
+        # drops of spray that came down since the last frame: position, speed, on a solid (1) or water (0)
+        self.drop_x = ti.Vector.field(3, float, shape=int(p["max_drops"]))
+        self.drop_speed = ti.field(float, shape=int(p["max_drops"]))
+        self.drop_solid = ti.field(ti.i32, shape=int(p["max_drops"]))
+        self.n_drops = ti.field(ti.i32, shape=())
         self.cur = 0
         self.n_water = 0
+        self.born = 0
 
     # ------------------------------------------------------------------ host API
     def step(self, x: np.ndarray, v: np.ndarray, ids: np.ndarray, frame: int, dt: float) -> dict:
@@ -135,22 +145,31 @@ class Whitewater:
         self.fid.from_numpy(pad_i)
         self.n_water = n
         self.grid.build(self.fx, n)
+        self.n_drops[None] = 0
+        self.born = 0
         if dt > 0.0:
             steps = max(1, int(math.ceil(dt / self.p["max_step"])))
             for _ in range(steps):
                 self._advect(dt / steps, self.cur)
             self._compact()
             self._potentials(n, dt, frame)
+            before = int(self.n_diffuse[None])
             self._emit(n, dt, frame, self.cur)
+            self.born = int(self.n_diffuse[None]) - before
         return self.snapshot()
 
     def snapshot(self) -> dict:
         m = int(self.n_diffuse[None])
         c = self.cur
+        k = min(int(self.n_drops[None]), int(self.p["max_drops"]))
         return {"x": self.dx[c].to_numpy()[:m].astype(np.float32), "v": self.dv[c].to_numpy()[:m].astype(np.float16),
                 "kind": self.dkind[c].to_numpy()[:m].astype(np.uint8),
                 "size": self.dsize[c].to_numpy()[:m].astype(np.float32),
-                "life": self.dlife[c].to_numpy()[:m].astype(np.float16)}
+                "life": self.dlife[c].to_numpy()[:m].astype(np.float16),
+                "born": np.int64(self.born),
+                "drops_x": self.drop_x.to_numpy()[:k].astype(np.float32),
+                "drops_speed": self.drop_speed.to_numpy()[:k].astype(np.float16),
+                "drops_solid": self.drop_solid.to_numpy()[:k].astype(np.uint8)}
 
     # ------------------------------------------------------------------ water sampling
     @ti.func
@@ -185,15 +204,27 @@ class Whitewater:
         return res
 
     # ------------------------------------------------------------------ kernels
+    @ti.func
+    def record_drop(self, x, speed, solid):
+        s = ti.atomic_add(self.n_drops[None], 1)
+        if s < self.drop_speed.shape[0]:
+            self.drop_x[s] = x
+            self.drop_speed[s] = speed
+            self.drop_solid[s] = solid
+
     @ti.kernel
     def _advect(self, dt: float, c: ti.template()):
         rise = -self.p["bubble_rise"] * self.gravity.normalized()
         relax = ti.exp(-dt / self.p["tau_bubble"])
         for k in range(self.n_diffuse[None]):
+            if self.dlife[c][k] <= 0.0:  # gone since an earlier substep (removed at the next compaction)
+                continue
             x = self.dx[c][k]
             v = self.dv[c][k]
             cnt, vw = self.water_at(x)
             kind = self.kind_of(cnt, self.dkind[c][k])
+            if kind != SPRAY and self.dkind[c][k] == SPRAY:
+                self.record_drop(x, v.norm(), 0)  # spray came back down into the water
             if kind == SPRAY:
                 v += dt * (self.gravity - self.p["k_air"] * v)
             elif kind == FOAM:
@@ -206,8 +237,9 @@ class Whitewater:
                 for ci in range(self.n_colliders):
                     dist, nrm = self.colliders.sdf(ci, x)
                     if dist < 0.0:
-                        if kind == SPRAY:
+                        if kind == SPRAY and self.dlife[c][k] > 0.0:
                             self.dlife[c][k] = -1.0  # landed: gone
+                            self.record_drop(x, ti.max(-v.dot(nrm), 0.0), 1)
                         x -= dist * nrm
                         v -= ti.min(v.dot(nrm), 0.0) * nrm
             if (x < self.lo).any() or (x > self.hi).any():

@@ -6,6 +6,8 @@ Run:  .venv/bin/python tests/test_whitewater.py [arch]
    the surrounding water); two slabs of water colliding head-on do, and the same twice over (up to
    the summation order of GPU atomics)
 2. a bubble in still water rises at the configured speed; a spray droplet in air falls with g
+3. what the sound needs: every new particle is counted as born, and spray that comes down is
+   recorded once, on a solid (the deck) or on water, with its speed
 """
 
 import sys
@@ -19,6 +21,8 @@ sys.path.insert(0, str(ROOT / "render"))
 from acgsim import ti_setup  # noqa: E402
 
 ti_setup.init(sys.argv[1] if len(sys.argv) > 1 else "gpu")
+from acgsim.physics.colliders import ColliderShapes  # noqa: E402
+from acgsim.scene import PLANE  # noqa: E402
 from whitewater import BUBBLE, SPRAY, Whitewater  # noqa: E402
 
 R_P = 0.002
@@ -96,6 +100,50 @@ def test_motion():
     print("motion ok")
 
 
+def test_events():
+    left = block((-0.10, -0.05, -0.05), (-0.002, 0.05, 0.05))
+    right = block((0.002, -0.05, -0.05), (0.10, 0.05, 0.05))
+    slabs = np.concatenate([left, right])
+    clash = np.concatenate([np.tile([2.0, 0.0, 0.0], (len(left), 1)),
+                            np.tile([-2.0, 0.0, 0.0], (len(right), 1))]).astype(np.float32)
+    ww = Whitewater(R_P, len(slabs) + 16, None, DOMAIN, lifetime=(5.0, 5.0))
+    ids = np.arange(len(slabs), dtype=np.int32)
+    born = 0
+    for f in range(8):
+        d = ww.step(slabs + clash * f / 480, clash, ids, f, 1.0 / 480 if f else 0.0)
+        born += int(d["born"])
+    print(f"born {born} = alive {len(d['x'])}")
+    assert born == len(d["x"]) > 100, "births must add up to the particles alive"
+
+    deck = ColliderShapes.from_metadata([{"name": "deck", "kind": PLANE, "a": (0, 0, 0), "b": (0, 0, 1)}])
+    pool = block((0.3, -0.1, 0.0), (0.5, 0.1, 0.05))  # still water beside the drop that hits the deck
+    ww = Whitewater(R_P, len(pool) + 16, deck, DOMAIN, lifetime=(5.0, 5.0))
+    pid = np.arange(len(pool), dtype=np.int32)
+    zero = np.zeros_like(pool)
+    ww.step(pool, zero, pid, 0, 0.0)
+    c = ww.cur
+    ww.n_diffuse[None] = 2  # one drop above the deck, one above the pool
+    for k, pos in enumerate(((0.0, 0.0, 0.05), (0.4, 0.0, 0.25))):
+        ww.dx[c][k] = pos
+        ww.dv[c][k] = (0.0, 0.0, 0.0)
+        ww.dkind[c][k] = SPRAY
+        ww.dlife[c][k] = 5.0
+        ww.dsize[c][k] = 0.001
+    drops = []
+    for f in range(1, 145):  # 0.3 s
+        d = ww.step(pool, zero, pid, f, 1.0 / 480)
+        drops += [(f, *x, s, solid) for x, s, solid in zip(d["drops_x"], d["drops_speed"], d["drops_solid"])]
+    print("drops:", [(f, round(float(z), 3), round(float(s), 2), int(solid)) for f, x, y, z, s, solid in drops])
+    assert len(drops) == 2, "each drop must be recorded once"
+    solid = [dr for dr in drops if dr[5] == 1][0]
+    water = [dr for dr in drops if dr[5] == 0][0]
+    v_deck = np.sqrt(2 * 9.81 * 0.05)  # free fall from 5 cm (air drag is tiny)
+    assert abs(solid[4] - v_deck) < 0.1 and abs(solid[3]) < 0.01, "deck landing"
+    assert water[4] > 1.0 and 0.0 < water[3] < 0.08, "the other drop comes down into the pool"
+    print("events ok")
+
+
 if __name__ == "__main__":
     test_emission()
     test_motion()
+    test_events()
