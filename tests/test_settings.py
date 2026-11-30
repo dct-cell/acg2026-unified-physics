@@ -65,6 +65,7 @@ def test_stamp():
                 pass
         Stamp(tmp, {"a": 2}).check(has_files=True, force=True)
         Stamp(tmp, {"a": 2}).check(has_files=True)
+        assert Stamp(tmp, {"a": 2}).matches() and not Stamp(tmp, {"a": 3}).matches()
         other = Path(tmp) / "other"
         other.mkdir()
         try:
@@ -87,6 +88,17 @@ def test_shots():
     cfg = resolve(scene, shot="close")
     assert cfg["exposure"] == 1.0 and cfg["water"]["density"] == 3.0
     assert resolve({}, assignments=["audio.gains.bubbles=-6"])["audio"]["gains"] == {"bubbles": -6}
+    with tempfile.TemporaryDirectory() as tmp:  # an open mapping stays open once a layer has filled it
+        look = Path(tmp) / "gains.json"
+        look.write_text(json.dumps({"audio": {"materials": {"ball": "rubber"}, "gains": {"drops": 2}}}))
+        cfg = resolve({"audio": {"materials": {"dart": "dart"}, "gains": {"bubbles": -6}}}, looks=[look, look])
+        assert cfg["audio"]["materials"] == {"dart": "dart", "ball": "rubber"}
+        assert cfg["audio"]["gains"] == {"bubbles": -6, "drops": 2}
+        try:
+            resolve({"audio": {"materials": {"dart": "dart"}}}, assignments=["audio.pich=0.4"])
+            raise AssertionError("a misspelt key next to an open mapping must fail")
+        except KeyError:
+            pass
     cfg = resolve(scene, assignments=["exposure=0.5"], shot="close")  # the command line wins
     assert cfg["exposure"] == 0.5 and cfg["water"]["density"] == 3.0
     with tempfile.TemporaryDirectory() as tmp:
@@ -98,6 +110,12 @@ def test_shots():
             raise AssertionError("a shot that is not in the list must fail")
         except KeyError:
             pass
+    from render.blender.acgblend.settings import frame_settings
+
+    base = frame_settings(resolve(scene, shot="close"), "close")
+    for change in ("audio.pitch=0.4", "grade.vignette=0.5", "audio.gains.bubbles=-6"):
+        assert frame_settings(resolve(scene, assignments=[change], shot="close"), "close") == base, change
+    assert frame_settings(resolve(scene, assignments=["exposure=0.7"], shot="close"), "close") != base
     print("shots ok")
 
 

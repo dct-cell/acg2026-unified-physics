@@ -40,17 +40,22 @@ def parse_frames(spec: str) -> list:
     return frames
 
 
-def deep_merge(base: dict, override: dict, strict: bool = True, _path: str = "") -> dict:
+def deep_merge(base: dict, override: dict, strict: bool = True, schema: dict = None, _path: str = "") -> dict:
     """A copy of `base` with `override` merged in: nested dicts merge key by key, other values
     (numbers, lists, None) are replaced. With strict=True a key that `base` does not have is an
-    error, so a misspelt setting fails loudly instead of silently changing nothing; an empty dict in
-    `base` is an open mapping (e.g. per-name entries), whose keys are free."""
+    error, so a misspelt setting fails loudly instead of silently changing nothing. An empty dict in
+    `schema` (the defaults; `base` itself if not given) is an open mapping (e.g. per-name entries),
+    whose keys are free, also once an earlier layer has filled it."""
+    schema = base if schema is None else schema
     out = copy.deepcopy(base)
     for key, value in override.items():
         if strict and key not in out:
             raise KeyError(f"unknown setting '{_path}{key}'")
         if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = deep_merge(out[key], value, strict and bool(out[key]), f"{_path}{key}.")
+            sub = schema.get(key) if isinstance(schema, dict) else None
+            is_open = isinstance(sub, dict) and not sub
+            out[key] = deep_merge(out[key], value, strict and not is_open, sub if isinstance(sub, dict) else {},
+                                  f"{_path}{key}.")
         else:
             out[key] = copy.deepcopy(value)
     return out
@@ -115,6 +120,11 @@ class Stamp:
                              f"use another output directory or --force")
         self.write()
         return False
+
+    def matches(self) -> bool:
+        """Was the directory made with these parameters? (For outputs that are always rewritten whole,
+        such as one JSON file: they are simply made again when this is False.)"""
+        return self.path.exists() and json.loads(self.path.read_text()).get("hash") == self.hash
 
     def write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

@@ -107,7 +107,7 @@ WATER_SHADOWS = ("clear", "tinted", "caustics")
 
 def _layer(cfg: dict, override: dict) -> dict:
     """deep_merge, except that the OPTIONAL dicts may gain keys (checked against OPTIONAL afterwards)."""
-    out = deep_merge(cfg, {k: v for k, v in override.items() if k not in OPTIONAL})
+    out = deep_merge(cfg, {k: v for k, v in override.items() if k not in OPTIONAL}, schema=DEFAULTS)
     for key in OPTIONAL.keys() & override.keys():
         value = override[key]
         if isinstance(value, dict) and isinstance(out[key], dict):
@@ -172,11 +172,15 @@ def resolve(scene_render: dict, looks=(), assignments=(), shot: str = None) -> d
     return cfg
 
 
+NOT_IN_FRAMES = ("grade", "audio", "preview_camera", "shots")  # encoding, the sound, the live viewer, the edit
+
+
 def frame_settings(cfg: dict, shot: str = None) -> dict:
     """The settings the rendered frames depend on (for their stamp): not the grade (applied when the
-    frames are encoded) and, of the shot list, only the camera of the shot being rendered."""
+    frames are encoded), the sound or the live viewer's camera, and of the shot list only the camera
+    of the shot being rendered."""
     own = find_shot(cfg, shot) if shot else {}
-    return {**{k: v for k, v in cfg.items() if k not in ("grade", "shots")},
+    return {**{k: v for k, v in cfg.items() if k not in NOT_IN_FRAMES},
             "shot": {"camera": own.get("camera"), "focus": own.get("focus")}}
 
 
