@@ -21,7 +21,7 @@ import taichi as ti
 
 from .core.grid import NeighborGrid
 from .physics.cloth import ClothSolver
-from .physics.colliders import Colliders
+from .physics.colliders import Colliders, ColliderShapes
 from .physics.contact import ContactSolver
 from .physics.fluid import FluidSolver
 from .physics.rigid import RigidSolver
@@ -87,11 +87,14 @@ class World:
             self.cloth_offsets.append(off)
             off += len(X)
         for bi, body in enumerate(scene.rigids):
-            q = np.asarray(body.local_points, np.float64)
-            rq = (q - q.mean(axis=0)) @ np.asarray(body.rotation, np.float64).T
+            q = np.asarray(body.local_points, np.float64)  # centred at the centre of mass
+            dens = body.densities()
+            if np.abs(np.average(q, axis=0, weights=dens)).max() > 1e-9 * max(np.ptp(q), 1e-12):
+                raise ValueError(f"{body.name}: local_points must be centred at the centre of mass")
+            rq = q @ np.asarray(body.rotation, np.float64).T
             xs.append(np.asarray(body.position, float) + rq)
             vs.append(np.asarray(body.velocity, float) + np.cross(np.asarray(body.angular_velocity, float), rq))
-            ws.append(np.full(len(q), WATER_DENSITY / body.density))
+            ws.append(WATER_DENSITY / dens)
             phases.append(np.full(len(q), RIGID))
             groups.append(np.full(len(q), bi))
             self.rigid_offsets.append(off)
@@ -165,7 +168,8 @@ class World:
         has_fluid = bool(scene.fluid_blocks) or bool(scene.emitters)
         self.fluid = FluidSolver(self) if has_fluid else None
         self.contacts = ContactSolver(self) if (scene.cloths or scene.rigids) else None
-        self.colliders = Colliders(self, scene.colliders)
+        self.collider_shapes = ColliderShapes(scene.colliders)
+        self.colliders = Colliders(self, self.collider_shapes)
         self.cloth = ClothSolver(self, scene.cloths, self.cloth_offsets) if scene.cloths else None
         self.rigid = RigidSolver(self, scene.rigids, self.rigid_offsets) if scene.rigids else None
         self.shell = (ShellContact(self, self.cloth)

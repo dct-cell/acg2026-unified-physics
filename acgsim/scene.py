@@ -41,6 +41,7 @@ class SimParams:
     vorticity: float = 0.1             # vorticity confinement strength (1/s units scaled by h)
     xsph: float = 12.0                 # XSPH viscosity: rate (1/s) at which velocities relax to the neighbour mean
     fluid_cohesion: float = 0.0       # 0 = unilateral density constraint; >0 = weak attraction when sparse
+    fluid_adhesion: Optional[float] = None  # the same between water and solid particles (None: = cohesion)
     cloth_iterations: int = 1          # cloth constraint sweeps per solver iteration (cheap, stiffer cloth)
     # contacts
     friction_static: float = 0.5
@@ -77,10 +78,13 @@ class Cloth:
 
 @dataclass
 class RigidBody:
-    local_points: np.ndarray              # (n,3) particle positions in the body frame (centred at COM)
+    local_points: np.ndarray              # (n,3) particle positions in the body frame, centred at the
+                                          # centre of mass (geometry.shapes._rigid does the centring)
     mesh_vertices: np.ndarray             # render mesh in the body frame
     mesh_triangles: np.ndarray
     density: float = 500.0                # kg / m^3
+    particle_density: Optional[np.ndarray] = None  # (n,) kg / m^3 per particle (None: `density` for all),
+                                          # for bodies made of several materials (a dart's tungsten barrel)
     position: tuple = (0.0, 0.0, 0.0)
     rotation: np.ndarray = field(default_factory=lambda: np.eye(3))
     velocity: tuple = (0.0, 0.0, 0.0)
@@ -90,6 +94,12 @@ class RigidBody:
                                           # starts with `velocity` / `angular_velocity` (a throw)
     render_model: Optional[dict] = None   # {"path": glTF relative to repo, "matrix": 4x4 model->body frame}
     sharp: bool = False                   # pierces cloth: a triangle it penetrates is cut (a dart, a needle)
+
+    def densities(self) -> np.ndarray:
+        """Density of every particle (kg / m^3); particles are equal volumes, so masses are proportional."""
+        if self.particle_density is None:
+            return np.full(len(self.local_points), float(self.density))
+        return np.asarray(self.particle_density, float)
 
 
 @dataclass

@@ -46,9 +46,7 @@ class RigidSolver:
 
         rq = np.zeros((world.capacity, 3), np.float32)
         for b, (body, (off, n)) in enumerate(zip(bodies, self.ranges)):
-            q = np.asarray(body.local_points, np.float64)
-            q = q - q.mean(axis=0)
-            rq[off:off + n] = q
+            rq[off:off + n] = body.local_points  # rest offsets from the centre of mass (geometry.shapes._rigid)
             self.R[b] = np.asarray(body.rotation, np.float32).tolist()
             self.com[b] = list(body.position)
         self.rq.from_numpy(rq)

@@ -11,15 +11,20 @@ a thin sheet of cloth particles then "looks like" a full wall to the fluid.
 Projection (XPBD with zero compliance, CFM epsilon):
 
     lambda_i = -C_i / (sum_k w_k |grad_k C_i|^2 + eps)
-    dx_i     = 1/rho0 * [ sum_fluid (lambda_i + lambda_j + s_corr) gradW_ij + sum_solid psi_s lambda_i gradW_is ]
-    dx_s     = w_s psi_s / rho0 * sum_fluid lambda_i gradW(x_s - x_i)      <- reaction on solids
+    dx_i     = 1/rho0 * [ sum_fluid (lc_i + lc_j + s_corr) gradW_ij + sum_solid psi_s la_i gradW_is ]
+    dx_s     = w_s psi_s / rho0 * sum_fluid la_i gradW(x_s - x_i)      <- reaction on solids
 
 w are inverse masses relative to a fluid particle, so a heavy solid barely moves while a light
 one is pushed around: buoyancy and splashing come out of the same constraint (two-way coupling).
-The constraint is unilateral (only compression is resolved); with fluid_cohesion > 0 a weak
-fraction of the negative pressure is kept, which acts like surface tension: jets stay connected and
-pools settle into smooth surfaces. After the position solve, vorticity confinement and XSPH
-viscosity modify the velocities.
+
+Compression (C > 0) is always resolved in full: lc = la = lambda. Tension (C < 0, a particle with
+too few neighbours) is only kept in part:
+    lc = fluid_cohesion * lambda   between water particles: acts like surface tension, so jets stay
+                                   connected and pools settle into smooth surfaces
+    la = fluid_adhesion * lambda   between water and solid particles: how much water clings to a body
+Both partners of a pair read the same stored value, so every pair term is equal and opposite and
+momentum is conserved. After the position solve, vorticity confinement and XSPH viscosity modify
+the velocities.
 """
 
 import math
@@ -65,9 +70,11 @@ class FluidSolver:
         self.vort = prm.vorticity * self.h
         self.xsph_rate = prm.xsph
         self.cohesion = float(prm.fluid_cohesion)
+        self.adhesion = self.cohesion if prm.fluid_adhesion is None else float(prm.fluid_adhesion)
 
         cap = world.capacity
-        self.lam_s = ti.field(ti.f32, shape=cap)
+        self.lam_s = ti.field(ti.f32, shape=cap)    # lc: lambda as seen by water neighbours
+        self.lam_a_s = ti.field(ti.f32, shape=cap)  # la: lambda as seen by solid neighbours
         self.psi_s = ti.field(ti.f32, shape=cap)
         self.omega_s = ti.Vector.field(3, ti.f32, shape=cap)
 
@@ -146,7 +153,8 @@ class FluidSolver:
     def _lambda(self, k):
         w = self.world
         g = w.grid
-        lam = 0.0
+        lam_c = 0.0
+        lam_a = 0.0
         if w.phase_s[k] == FLUID:
             xi = w.ps[k]
             rho = 0.0
@@ -172,10 +180,14 @@ class FluidSolver:
                             grad_i += gr
                             sum_g2 += w.w_s[kk] * gr.dot(gr)
             C = rho / self.rho0 - 1.0
-            if C < 0.0:  # under-dense (free surface / spray): no or weak (cohesive) correction
-                C *= self.cohesion
-            lam = -C / (sum_g2 + grad_i.dot(grad_i) + self.eps)
-        self.lam_s[k] = lam
+            den = sum_g2 + grad_i.dot(grad_i) + self.eps
+            lam_c = -C / den
+            lam_a = lam_c
+            if C < 0.0:  # under-dense (free surface / spray): weak cohesion and adhesion only
+                lam_c = -(C * self.cohesion) / den
+                lam_a = -(C * self.adhesion) / den
+        self.lam_s[k] = lam_c
+        self.lam_a_s[k] = lam_a
 
     @ti.func
     def _delta(self, k):
@@ -202,9 +214,9 @@ class FluidSolver:
                                         s_corr = -self.k_corr * ti.pow(self.W(r2) / self.w_dq, self.n_corr)
                                     acc += (lam_i + self.lam_s[kk] + s_corr) * self.grad_w(r)
                                 else:
-                                    acc += self.psi_s[kk] * lam_i * self.grad_w(r)
+                                    acc += self.psi_s[kk] * self.lam_a_s[k] * self.grad_w(r)
                             elif w.phase_s[kk] == FLUID:
-                                acc += self.lam_s[kk] * self.grad_w(r)
+                                acc += self.lam_a_s[kk] * self.grad_w(r)
             if ph == FLUID:
                 acc /= self.rho0
             else:

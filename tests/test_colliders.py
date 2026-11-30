@@ -13,20 +13,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from acgsim import ti_setup  # noqa: E402
 
 ti_setup.init(sys.argv[1] if len(sys.argv) > 1 else "gpu")
-from acgsim.physics.colliders import Colliders  # noqa: E402
+from acgsim.physics.colliders import ColliderShapes  # noqa: E402
 from acgsim.scene import TUB, Collider  # noqa: E402
-
-
-class _World:  # the colliders only need the radius and the fluid friction at construction
-    class params:
-        fluid_wall_friction = 0.0
 
 
 def main():
     r0, r1, height, t = 0.2, 0.3, 0.4, 0.03  # inner radius at floor / rim, rim height, wall thickness
     slope = (r1 - r0) / height
     cs = 1.0 / np.sqrt(1.0 + slope ** 2)
-    col = Colliders(_World(), [Collider(TUB, a=(1.0, 2.0, 0.5), b=(r0, r1, height), thickness=t)])
+    col = ColliderShapes([Collider(TUB, a=(1.0, 2.0, 0.5), b=(r0, r1, height), thickness=t)])
     cases = [  # (point relative to the floor centre, expected distance, expected normal)
         ((0.0, 0.0, 0.05), 0.05, (0, 0, 1)),                                   # above the floor
         ((r0 + slope * 0.2 - 0.04, 0.0, 0.2), 0.04 * cs, (-cs, 0, slope * cs)),  # inside, near the wall

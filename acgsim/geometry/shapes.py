@@ -129,13 +129,20 @@ def voxelize(vertices, triangles, spacing: float) -> np.ndarray:
     return pts[np.abs(wn) > 0.5].astype(np.float64)  # |wn| is robust to flipped orientation
 
 
-def _rigid(points, mesh_v, mesh_f, density, position, rotation, velocity, angular_velocity, name):
-    center = points.mean(axis=0)
+def _rigid(points, mesh_v, mesh_f, density, position, rotation, velocity, angular_velocity, name,
+           particle_density=None):
+    """The body frame: particles and render mesh shifted so that the centre of mass is the origin
+    (the only place where this centring happens; the solver relies on it)."""
+    if particle_density is None:
+        center = points.mean(axis=0)
+    else:
+        center = np.average(points, axis=0, weights=np.asarray(particle_density, float))
     return RigidBody(
         local_points=points - center,
         mesh_vertices=np.asarray(mesh_v, float) - center,
         mesh_triangles=np.asarray(mesh_f, np.int64),
         density=density,
+        particle_density=None if particle_density is None else np.asarray(particle_density, float),
         position=tuple(position),
         rotation=np.eye(3) if rotation is None else np.asarray(rotation, float),
         velocity=tuple(velocity),
@@ -185,14 +192,16 @@ def rigid_from_model(path, size, spacing, density, position, rotation=None, velo
 
 
 def rigid_from_points(points, path, density, position, rotation=None, velocity=(0, 0, 0),
-                      angular_velocity=(0, 0, 0), name=None, release_time=0.0, sharp=False, root=None):
+                      angular_velocity=(0, 0, 0), name=None, release_time=0.0, sharp=False, root=None,
+                      particle_density=None):
     """Rigid body from hand-placed particles in the asset's own (z-up) coordinates, rendered with the asset.
 
-    For thin objects (a dart) that a particle-spacing voxelisation would mostly miss.
+    For thin objects (a dart) that a particle-spacing voxelisation would mostly miss. `particle_density`
+    (one value per point) gives a body made of several materials its real centre of mass and inertia.
     """
     v, f = load_asset(path)
     body = _rigid(np.asarray(points, float), v, f, density, position, rotation, velocity, angular_velocity,
-                  name or Path(path).stem)
+                  name or Path(path).stem, particle_density)
     M = np.eye(4)
     M[:3, 3] = body.mesh_vertices[0] - v[0]  # the centring applied by _rigid
     body.render_model = _model_ref(path, M, root)

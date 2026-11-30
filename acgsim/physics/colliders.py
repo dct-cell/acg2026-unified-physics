@@ -13,13 +13,15 @@ outside it all see the right surface.
 
 import taichi as ti
 
-from ..scene import FLUID, PLANE, TANK, TUB
+from ..scene import FLUID, PLANE, TANK, TUB, Collider
 
 
 @ti.data_oriented
-class Colliders:
-    def __init__(self, world, colliders):
-        self.world = world
+class ColliderShapes:
+    """Geometry of the analytic colliders: signed distance and outward normal, usable without a World
+    (the solver below, and post-processing tools that read the colliders from scene.json)."""
+
+    def __init__(self, colliders):
         self.count = len(colliders)
         n = max(1, self.count)
         self.kind = ti.field(ti.i32, shape=n)
@@ -27,7 +29,6 @@ class Colliders:
         self.b = ti.Vector.field(3, ti.f32, shape=n)
         self.fric = ti.field(ti.f32, shape=n)
         self.thick = ti.field(ti.f32, shape=n)
-        self.fluid_friction = world.params.fluid_wall_friction
         for idx, c in enumerate(colliders):
             self.kind[idx] = c.kind
             self.a[idx] = c.a
@@ -35,9 +36,12 @@ class Colliders:
             self.fric[idx] = c.friction
             self.thick[idx] = c.thickness
 
-    def solve(self) -> None:
-        if self.count:
-            self._solve()
+    @classmethod
+    def from_metadata(cls, entries):
+        """Colliders listed in scene.json (World.static_metadata)."""
+        keys = ("kind", "a", "b", "friction", "thickness", "name")
+        return cls([Collider(**{k: tuple(e[k]) if k in ("a", "b") else e[k] for k in keys if k in e})
+                    for e in entries])
 
     @ti.func
     def sdf(self, c, x):
@@ -89,21 +93,37 @@ class Colliders:
             n = n2[0] * radial + ti.Vector([0.0, 0.0, n2[1]])
         return dist, n
 
+
+
+@ti.data_oriented
+class Colliders:
+    """Projects particles out of the colliders, then Coulomb friction (fluid uses fluid_wall_friction)."""
+
+    def __init__(self, world, shapes: ColliderShapes):
+        self.world = world
+        self.shapes = shapes
+        self.fluid_friction = world.params.fluid_wall_friction
+
+    def solve(self) -> None:
+        if self.shapes.count:
+            self._solve()
+
     @ti.kernel
     def _solve(self):
         w = self.world
+        cs = self.shapes
         r = w.radius
         for i in range(w.n_particles[None]):
             if w.w[i] > 0.0:
                 x = w.p[i]
                 mu = self.fluid_friction
-                for c in range(self.count):
-                    dist, nrm = self.sdf(c, x)
+                for c in range(cs.count):
+                    dist, nrm = cs.sdf(c, x)
                     pen = r - dist
                     if pen > 0.0:
                         x += pen * nrm
                         if w.phase[i] != FLUID:
-                            mu = self.fric[c]
+                            mu = cs.fric[c]
                         disp = x - w.x[i]
                         tang = disp - disp.dot(nrm) * nrm
                         lt = tang.norm()
