@@ -25,6 +25,7 @@ particles leave at the domain bounds. Emission rates are per unit volume of wate
 of (particle, frame, index), so the result does not depend on GPU thread order.
 
     python render/whitewater.py out/balloon --frames 96:640:1
+(parameters: the render settings' whitewater.params, with --look / --set as for the renderer)
 Writes <sim>/whitewater/NNNNN.npz: x, v (float16), kind (0 spray, 1 foam, 2 bubble), size (m), life;
 and for the sound (audio/events.py) what happened since the previous frame: born (the last `born`
 particles are new), and the drops of spray that came down, on water or on a solid: drops_x,
@@ -364,14 +365,14 @@ class Whitewater:
 
 def main():
     import argparse
-    import json
     import time
 
     ap = argparse.ArgumentParser(description="Spray, foam and bubbles for an exported simulation")
     ap.add_argument("sim_dir")
     ap.add_argument("--frames", default=None, help="start:stop:step[,...] (default: all); processed in order")
     ap.add_argument("--out", default="whitewater", help="output directory inside sim_dir")
-    ap.add_argument("--params", default=None, help="JSON file with parameters (see DEFAULTS); else the scene's")
+    ap.add_argument("--look", nargs="*", default=[], help="look files, as for the renderer (whitewater.params)")
+    ap.add_argument("--set", nargs="*", default=[], help="single render settings, e.g. whitewater.params.k_ta=600")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--arch", default="gpu")
     args = ap.parse_args()
@@ -379,13 +380,13 @@ def main():
     from acgsim import ti_setup
     from acgsim.config import Stamp, parse_frames
     from acgsim.export import frame_files, load_frame, load_meta, npz_shape, save_npz
+    from render.blender.acgblend.settings import resolve
 
     sim = Path(args.sim_dir)
     meta = load_meta(sim)
     files = frame_files(sim)
     frames = sorted(f for f in (parse_frames(args.frames) if args.frames else files) if f in files)
-    params = json.loads(Path(args.params).read_text()) if args.params else \
-        meta.get("render", {}).get("whitewater", {}).get("params", {})
+    params = resolve(meta.get("render", {}), args.look, args.set)["whitewater"]["params"]
     out = sim / args.out
     # whitewater is a sequence: a run starts from scratch and writes every frame, unless all are there
     reuse = Stamp(out, {"frames": frames, "params": params}).check(has_files=any(out.glob("*.npz")), force=args.force)

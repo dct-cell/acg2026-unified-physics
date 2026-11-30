@@ -2,10 +2,10 @@
 simulation frames it shows when, for the joins, the soundtrack (audio/mix.py) and the compilation
 (scripts/compile_film.py). make_video.py writes it next to the clip as <clip>.edit.json:
 
-    {"sim", "sim_fps", "fps", "length", "shots": [{"name", "frames", "start", "duration", "fade"}]}
+    {"sim", "sim_fps", "fps", "length", "shots": [{"name", "frames", "start", "duration", "fade", "grade"}]}
 
-A shot plays its simulation frames one per video frame from `start` (seconds into the clip); `fade` is
-the crossfade into it (0: a cut).
+A shot plays its simulation frames (in ascending order) one per video frame from `start` (seconds into
+the clip); `fade` is the crossfade into it (0: a cut); `grade` is how its frames were graded.
 """
 
 import json
@@ -30,10 +30,12 @@ def fade_seconds(transition) -> float:
 
 class Edit:
     def __init__(self, sim, sim_fps, fps, shots):
-        """shots: [{"name", "frames", "fade"}] in order; start, duration and the length are derived."""
+        """shots: [{"name", "frames", "fade", ...}] in order; start, duration and the length are derived."""
         self.sim, self.sim_fps, self.fps = str(sim), float(sim_fps), float(fps)
         self.shots = [dict(s) for s in shots]
         for s in self.shots:
+            if any(b <= a for a, b in zip(s["frames"], s["frames"][1:])):
+                raise ValueError(f"shot {s['name']}: its frames must ascend")
             s["duration"] = len(s["frames"]) / self.fps
         starts, self.length = shot_starts([s["duration"] for s in self.shots],
                                           [s["fade"] for s in self.shots])
@@ -50,5 +52,5 @@ class Edit:
     @classmethod
     def read(cls, path):
         d = json.loads(Path(path).read_text())
-        return cls(d["sim"], d["sim_fps"], d["fps"], [{k: s[k] for k in ("name", "frames", "fade")}
+        return cls(d["sim"], d["sim_fps"], d["fps"], [{k: v for k, v in s.items() if k not in ("start", "duration")}
                                                       for s in d["shots"]])

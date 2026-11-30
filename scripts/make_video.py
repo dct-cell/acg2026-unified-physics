@@ -36,6 +36,7 @@ e.g. the A100 does not have).
 import argparse
 import os
 import platform
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -45,7 +46,7 @@ sys.path.insert(0, str(ROOT))
 from render.blender.acgblend.settings import resolve  # noqa: E402  (plain Python: no Blender needed)
 from acgsim.config import parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_meta  # noqa: E402
-from gpujobs import GpuPool, blender  # noqa: E402
+from gpujobs import GpuPool, blender, describe  # noqa: E402
 from render.edit import Edit, fade_seconds  # noqa: E402
 
 
@@ -66,7 +67,7 @@ def prepare(args, cfg, frames, pool):
         upto = f"0:{max(frames) + 1}"  # sequential stages need every exported frame up to the last one
         if cfg["whitewater"]["enabled"]:
             pool.add([py, ROOT / "render/whitewater.py", args.sim, "--frames", upto, "--out",
-                      cfg["whitewater"]["dir"], *force])
+                      cfg["whitewater"]["dir"], *looks(args), *force])
         if cfg["wet"]["enabled"]:
             pool.add([py, ROOT / "render/wetmaps.py", args.sim, "--frames", upto, "--out", cfg["wet"]["dir"], *force])
         chunks = max(1, 2 * args.gpus)
@@ -79,10 +80,16 @@ def prepare(args, cfg, frames, pool):
     pool.run()
 
 
+def looks(args) -> list:
+    """The --look and --set options, passed on to every stage."""
+    return (["--look", *args.look] if args.look else []) + (["--set", *args.set] if args.set else [])
+
+
 def render(args, jobs, pool):
     """Stage 2: Cycles frames; every job (out dir, frames, timeline, shot) is dealt round-robin to
-    one Blender per GPU."""
+    one Blender per GPU (a frame the timeline shows twice is rendered once)."""
     for out, frames, timeline, shot in jobs:
+        frames = list(dict.fromkeys(frames))
         for g in range(args.gpus):
             mine = frames[g::args.gpus]
             if not mine:
@@ -91,8 +98,7 @@ def render(args, jobs, pool):
                           "--timeline", timeline, "--samples", args.samples, "--res", *args.res, "--out", out,
                           "--device", args.device, "--skip-existing")
             cmd += ["--shot", shot] if shot else []
-            cmd += ["--look", *args.look] if args.look else []
-            cmd += ["--set", *args.set] if args.set else []
+            cmd += looks(args)
             cmd += ["--force"] if args.force else []
             pool.add(cmd)
     pool.run()
@@ -170,6 +176,16 @@ def join(videos, edit: Edit, target: Path):
             "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target])
 
 
+def ascending_runs(frames):
+    """The frames cut where they go back in time (a time line that replays part of itself)."""
+    runs = [[]]
+    for f in frames:
+        if runs[-1] and f <= runs[-1][-1]:
+            runs.append([])
+        runs[-1].append(f)
+    return [r for r in runs if r]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("sim")
@@ -204,36 +220,47 @@ def main():
     jobs = []
     for shot in shots:
         frames = [f for f in parse_frames(shot["frames"]) if f in files]
+        if shot["name"] and len(ascending_runs(frames)) > 1:
+            raise SystemExit(f"shot {shot['name']} goes back in time ({shot['frames']}): make the replay a shot")
         skipped = len(parse_frames(shot["frames"])) - len(frames)
         if skipped:
             print(f"note: {skipped} frames of {shot['name'] or 'the timeline'} were not exported", flush=True)
         jobs.append((out / shot["name"] if shot["name"] else out, frames, shot["frames"], shot["name"]))
     pool = GpuPool(args.gpus, dry_run=args.dry_run)
     if args.shots is not None:  # camera paths (CPU), next to the GPU stages
-        pool.add([sys.executable, ROOT / "render/camera_track.py", args.sim, "--shots", *[s["name"] for s in shots]]
-                 + (["--look", *args.look] if args.look else []) + (["--set", *args.set] if args.set else []))
+        pool.add([sys.executable, ROOT / "render/camera_track.py", args.sim, "--shots", *[s["name"] for s in shots],
+                  *looks(args)])
     prepare(args, cfg, sorted({f for _, frames, _, _ in jobs for f in frames}), pool)
-    if not args.no_audio:  # needs the whitewater of stage 1; runs on the CPU while Blender renders
-        pool.add([sys.executable, ROOT / "audio/events.py", args.sim] + (["--force"] if args.force else []))
+    events = None
+    if not args.no_audio:  # needs the whitewater of stage 1; a CPU job, so it runs beside the GPU pool
+        cmd = [sys.executable, ROOT / "audio/events.py", args.sim, *looks(args)] + (["--force"] if args.force else [])
+        print(f"[cpu] {describe([str(c) for c in cmd])}", flush=True)
+        if not args.dry_run:
+            events = subprocess.Popen([str(c) for c in cmd])
     render(args, jobs, pool)
     if args.dry_run:
         return
     clip = out.with_suffix(".mp4")
-    edit = Edit(Path(args.sim).resolve(), load_meta(args.sim)["fps"], args.fps,
-                [{"name": name or "timeline", "frames": frames, "fade": fade_seconds(shot.get("transition"))}
-                 for (_, frames, _, name), shot in zip(jobs, shots)])
+    meta = load_meta(args.sim)
     if args.shots is None:
         encode(out, jobs[0][1], args.fps, clip, cfg["grade"])
+        edit = Edit(Path(args.sim).resolve(), meta["fps"], args.fps,
+                    [{"name": "timeline" if k == 0 else f"timeline_{k + 1}", "frames": run, "fade": 0.0,
+                      "grade": cfg["grade"]} for k, run in enumerate(ascending_runs(jobs[0][1]))])
     else:
-        videos = []
-        for frame_dir, frames, _, name in jobs:
-            grade = resolve(load_meta(args.sim).get("render", {}), args.look, args.set, shot=name)["grade"]
+        videos, cuts = [], []
+        for (frame_dir, frames, _, name), shot in zip(jobs, shots):
+            grade = resolve(meta.get("render", {}), args.look, args.set, shot=name)["grade"]
             encode(frame_dir, frames, args.fps, out / f"{name}.mp4", grade)
             videos.append(out / f"{name}.mp4")
+            cuts.append({"name": name, "frames": frames, "fade": fade_seconds(shot.get("transition")), "grade": grade})
+        edit = Edit(Path(args.sim).resolve(), meta["fps"], args.fps, cuts)
         join(videos, edit, clip)
     edit.write(out.with_suffix(".edit.json"))
     print(f"clip: {clip} ({len(shots)} shots, {edit.length:.1f} s)")
-    if not args.no_audio:
+    if events is not None and events.wait() != 0:
+        print("warning: detecting the sound events failed (see above); the clip stays silent", flush=True)
+    elif events is not None:
         from audio.mix import score_clip
 
         score_clip(out.with_suffix(".edit.json"), clip, args.look, args.set)
