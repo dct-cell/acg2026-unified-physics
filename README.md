@@ -72,9 +72,12 @@ export BLENDER=/path/to/blender-4.2/blender
 ```
 The backyard goes the same way (`--set radius=0.002`, `experiments/looks/final_backyard.json`).
 Every stage reuses finished files, and every output directory remembers the settings it was made
-with: a run never mixes frames of different settings (`--force` redoes them). Looks change without
+with: a run never mixes frames of different settings (`--force` redoes them); files are renamed into
+place only when whole, so an interrupted run is simply started again. Looks change without
 editing a scene: `--look a.json b.json` and `--set water.density=1.5` layer over the scene's
 render settings (`render/blender/acgblend/settings.py` lists every key; unknown keys are errors).
+Shots edited after the final simulation reach it without simulating again: `scripts/sim.py
+scenes/balloon.py --frames 0` with that run's options and `--out` rewrites only its render settings.
 `scripts/abtest.py experiments/<round>.json` renders variants side by side.
 
 The server rounds are one command each (`experiments/*.sh`, from the repository root, with `BLENDER`
