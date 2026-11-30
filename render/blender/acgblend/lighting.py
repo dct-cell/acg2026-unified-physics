@@ -52,6 +52,28 @@ def setup_color(cfg):
     vs.exposure = cfg["exposure"]
 
 
+def setup_bloom(cfg):
+    """Glow around highlights: the compositor's Glare node (bloom) on the scene-linear render, before
+    the view transform, so only what is really bright blooms (sun glints on water, wet highlights)."""
+    b = cfg["bloom"]
+    if b["share"] <= 0.0:
+        return
+    sc = bpy.context.scene
+    sc.use_nodes = True
+    nt = sc.node_tree
+    nt.nodes.clear()
+    layers = nt.nodes.new("CompositorNodeRLayers")
+    glare = nt.nodes.new("CompositorNodeGlare")
+    glare.glare_type = "BLOOM"
+    glare.quality = "HIGH"
+    glare.mix = 2.0 * b["share"] - 1.0  # -1: the image only, +1: the glare only
+    glare.threshold = b["threshold"]
+    glare.size = b["size"]
+    out = nt.nodes.new("CompositorNodeComposite")
+    nt.links.new(layers.outputs["Image"], glare.inputs["Image"])
+    nt.links.new(glare.outputs["Image"], out.inputs["Image"])
+
+
 def setup_caustics(water_obj):
     """Shadow caustics (Cycles MNEE): the sun is refracted by the water surface onto every other mesh."""
     for ob in bpy.context.scene.objects:

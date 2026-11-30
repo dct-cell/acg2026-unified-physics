@@ -19,7 +19,8 @@ Stages, spread over --gpus GPUs (one process per GPU at a time):
      render/whitewater.py   spray, foam and bubbles, if whitewater.enabled (sequential, one GPU)
      render/wetmaps.py      wet deck, tub and bodies, if wet.enabled (sequential, one GPU)
   2. Blender (render/blender/render.py), frames dealt round-robin
-  3. ffmpeg
+  3. ffmpeg: the render settings' "grade" (warmth, vignette, grain; changing it needs no new render),
+     then the shots joined
 Finished files are reused, so an interrupted run can simply be restarted; every output directory
 remembers the settings it was made with and refuses to mix in files made with other settings
 (--force redoes everything instead). Looks can be changed without editing the scene: --look a.json
@@ -102,8 +103,22 @@ def ffmpeg(cmd):
     subprocess.run(cmd, check=True)
 
 
-def encode(frame_dir: Path, frames, fps, target: Path):
-    """Stage 3: the frames, renumbered 0..N-1, into an H.264 MP4."""
+def grade_filters(grade: dict) -> list:
+    """ffmpeg filters of the render settings' "grade", applied to the 16-bit frames when encoding."""
+    chain = []
+    if grade["warmth"]:  # red up, blue down by this share
+        w = grade["warmth"]
+        chain.append(f"colorchannelmixer=rr={1 + w:.4f}:bb={1 - w:.4f}")
+    if grade["vignette"]:
+        chain.append(f"vignette=angle={grade['vignette']:.4f}")
+    chain.append("format=yuv420p")
+    if grade["grain"]:
+        chain.append(f"noise=alls={grade['grain']:.2f}:allf=t")
+    return chain
+
+
+def encode(frame_dir: Path, frames, fps, target: Path, grade: dict):
+    """Stage 3: the frames, renumbered 0..N-1, graded into an H.264 MP4."""
     images = [frame_dir / f"{f:05d}.png" for f in frames]
     missing = [f for f in images if not f.exists()]
     if missing:
@@ -111,8 +126,9 @@ def encode(frame_dir: Path, frames, fps, target: Path):
     with tempfile.TemporaryDirectory() as tmp:
         for k, f in enumerate(images):
             os.symlink(f.resolve(), Path(tmp) / f"{k:05d}.png")
-        ffmpeg(["-framerate", fps, "-i", Path(tmp) / "%05d.png", "-c:v", "libx264", "-preset", "slow", "-crf", "16",
-                "-pix_fmt", "yuv420p", "-movflags", "+faststart", target])
+        ffmpeg(["-framerate", fps, "-i", Path(tmp) / "%05d.png", "-vf", ",".join(grade_filters(grade)),
+                "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                target])
     print(f"video: {target} ({len(images)} frames, {len(images) / fps:.1f} s)")
 
 
@@ -194,11 +210,12 @@ def main():
     if args.dry_run:
         return
     if args.shots is None:
-        encode(out, jobs[0][1], args.fps, out.with_suffix(".mp4"))
+        encode(out, jobs[0][1], args.fps, out.with_suffix(".mp4"), cfg["grade"])
         return
     videos = []
     for (frame_dir, frames, _, name), shot in zip(jobs, shots):
-        encode(frame_dir, frames, args.fps, out / f"{name}.mp4")
+        grade = resolve(load_meta(args.sim).get("render", {}), args.look, args.set, shot=name)["grade"]
+        encode(frame_dir, frames, args.fps, out / f"{name}.mp4", grade)
         videos.append(out / f"{name}.mp4")
     durations = [len(frames) / args.fps for _, frames, _, _ in jobs]
     join(videos, durations, [s.get("transition", "cut") for s in shots], args.fps, out.with_suffix(".mp4"))

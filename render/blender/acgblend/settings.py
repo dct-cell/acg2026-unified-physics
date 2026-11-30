@@ -62,6 +62,12 @@ DEFAULTS = {
                     "shutter": 0.5},  # by keyframes; open for this share of the time between video frames
     "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
                "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
+    "bloom": {"share": 0.0,           # glow around highlights (compositor Glare, on the scene-linear image):
+              "threshold": 1.0,       # share of glare in the result (0: off), brightness it starts at,
+              "size": 7},             # and its reach (6-9)
+    "grade": {"warmth": 0.0,          # applied when the frames are encoded (scripts/make_video.py), so it
+              "vignette": 0.0,        # can change without rendering again: red up and blue down by this
+              "grain": 0.0},          # share, darker corners (radians, ~0.3 subtle), film grain (~3)
     "surface": {"dir": "mesh",        # water surface: <sim>/<dir>/fluid_NNNNN.ply, made by render/reconstruct.py
                 "voxel": 0.7, "kernel": 2.5, "iso": 0.3, "smooth": 8, "kr": 4.0, "centre_smoothing": 0.9,
                 "stats_radius": 2.0, "ghosts": [], "calm_blur": 0.0, "calm_speeds": (0.05, 0.25),
@@ -139,6 +145,14 @@ def resolve(scene_render: dict, looks=(), assignments=(), shot: str = None) -> d
     if cfg["water"]["shadows"] not in WATER_SHADOWS:
         raise ValueError(f"water.shadows must be one of {WATER_SHADOWS}")
     return cfg
+
+
+def frame_settings(cfg: dict, shot: str = None) -> dict:
+    """The settings the rendered frames depend on (for their stamp): not the grade (applied when the
+    frames are encoded) and, of the shot list, only the camera of the shot being rendered."""
+    own = find_shot(cfg, shot) if shot else {}
+    return {**{k: v for k, v in cfg.items() if k not in ("grade", "shots")},
+            "shot": {"camera": own.get("camera"), "focus": own.get("focus")}}
 
 
 def find_shot(cfg: dict, name: str) -> dict:

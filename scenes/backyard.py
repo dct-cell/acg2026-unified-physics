@@ -16,7 +16,7 @@ import numpy as np
 
 from acgsim.geometry.shapes import grid_cloth, rigid_from_model, rotation_matrix
 from acgsim.scene import PLANE, Cloth, Collider, Emitter, Scene, SimParams
-from scenes.looks import garden
+from scenes.looks import garden, prop
 
 ROOT = Path(__file__).resolve().parents[1]
 CAN = ROOT / "assets/models/watering_can_metal_01/watering_can_metal_01.gltf"
@@ -93,6 +93,15 @@ class WateringCan:
         end = self.grip + R @ (CAN_SCALE * (SPOUT_END - GRIP))
         speed = FLOW_SPEED * np.sqrt(np.clip((tilt - FLOW_TILT) / (POUR_TILT - FLOW_TILT), 0.0, 1.0))
         return end, R @ SPOUT_AXIS, speed
+
+# Set dressing, kept out of the way of the water (render props do not collide): it spills over the
+# front-right edge (+x, -y) and spreads over the deck there. Behind the hammock a planter, a bed of
+# flowers and a big potted plant, a table with chairs back left, gloves and a trowel by the front-left
+# post.
+DRESSING = [prop("planter_box_02", 0.2, 1.65), prop("shrub_01", 0.6, 2.4), prop("potted_plant_01", 1.45, 1.55),
+            prop("planter_box_01", 1.85, 0.95, turn=90.0), prop("outdoor_table_chair_set_01", -1.65, 1.2, turn=20.0),
+            prop("potted_plant_02", -1.55, -0.35), prop("potted_plant_04", -1.25, 0.55),
+            prop("garden_gloves_01", -0.85, -0.75, turn=-30.0), prop("trowel_01", -0.72, -0.95, turn=65.0, lift=0.047)]
 
 # The clip (make_video.py --shots): 60 frames per second, so every second frame played at 30 fps is
 # real time and every frame 2x slow motion. Ducks land at ~2.9, 3.6 and 4.3 s, the corner slips at 6.6 s.
@@ -178,6 +187,6 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Sce
         rigging={"offset": 0.08, "rope": 0.0055, "ring": 0.022},
         props=[{"path": str(CAN.relative_to(ROOT)), "matrix": can.matrix(0.0).tolist(), "remove": ROSE,
                 "keys": [{"time": round(float(t), 4), "matrix": np.round(can.matrix(t), 5).tolist()}
-                         for t in np.arange(TILT_IN[0], TILT_OUT[1] + 1e-6, 1.0 / prm.fps)]}],
+                         for t in np.arange(TILT_IN[0], TILT_OUT[1] + 1e-6, 1.0 / prm.fps)]}, *DRESSING],
     )
     return sc

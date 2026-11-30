@@ -29,10 +29,10 @@ import bpy  # noqa: E402
 from acgblend.camera import CameraPath, CameraRig  # noqa: E402
 from acgblend.dump import dump_scene  # noqa: E402
 from acgblend.dynamic import ClothView, RigidViews, Rigging, WaterView, WhitewaterView  # noqa: E402
-from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
+from acgblend.lighting import setup_bloom, setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import Props, add_floor, add_glass_tank, add_posts, add_strings  # noqa: E402
-from acgblend.settings import find_shot, parse_args, resolve  # noqa: E402
+from acgblend.settings import find_shot, frame_settings, parse_args, resolve  # noqa: E402
 from acgblend.wet import WetView  # noqa: E402
 from acgsim.config import Stamp, digest, parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
@@ -85,12 +85,14 @@ def main():
                              f"python render/camera_track.py {sim} --shots {args.shot} (with the same --look/--set)")
     if not args.dump_scene:
         stamp = Stamp(out_dir, {"sim": str(sim.resolve()), "mesh_dir": args.mesh_dir, "res": list(args.res),
-                                "samples": args.samples, "settings": cfg}, name="look.json")
+                                "samples": args.samples, "settings": frame_settings(cfg, args.shot)},
+                      name="look.json")
         stamp.check(has_files=any(out_dir.glob("*.png")), force=args.force)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     setup_cycles(args, cfg)
     setup_color(cfg)
+    setup_bloom(cfg)
     setup_world(cfg)
     camera = CameraPath(cfg, path) if path else CameraRig(cfg)
     add_floor(cfg)

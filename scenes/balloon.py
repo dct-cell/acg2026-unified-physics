@@ -24,7 +24,7 @@ import numpy as np
 
 from acgsim.geometry.shapes import icosphere, rigid_from_points, rotation_matrix
 from acgsim.scene import PLANE, TUB, Cloth, Collider, Scene, SimParams
-from scenes.looks import garden
+from scenes.looks import garden, prop
 
 ROOT = Path(__file__).resolve().parents[1]
 DART = ROOT / "assets/models/dart/dart.glb"            # python scripts/make_dart.py
@@ -39,6 +39,12 @@ DART_SPEED = 6.0
 # the inside of the wooden tub (measured on its mesh): floor top, inner radius at the floor and the rim
 TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
 TUB_WATER = 0.24           # depth of the water standing in the tub (crown and jet rise above the rim)
+
+# Set dressing for the backgrounds of the low tub shots (impact looks to -x -y, jet to +x +y) and,
+# out of reach of the splash, gloves and a trowel on the deck by the tub (the crown shot).
+DRESSING = [prop("potted_plant_02", -1.2, -1.25), prop("planter_box_02", 1.1, 1.6, turn=-35.0),
+            prop("potted_plant_01", 1.7, 0.9), prop("garden_gloves_01", -0.62, 0.55, turn=40.0),
+            prop("trowel_01", -0.75, 0.38, turn=-20.0, lift=0.047)]
 
 # The clip (make_video.py --shots): 480 frames per second, so every frame played at 30 fps is 16x
 # slow motion and every second frame 8x. The sun is low behind the tub to the left of the front
@@ -184,6 +190,6 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
                "roughness": 0.3, "translucency": 0.25, "thickness": 0.0006},  # relaxed rubber 0.6 mm thick
         strings=[{"bottom": knot_top.tolist(), "top": (knot_top + [0.0, 0.0, 1.5]).tolist(), "radius": 0.0011,
                   "knot": 0.006}],
-        props=[{"path": str(TUB_MODEL.relative_to(ROOT)), "matrix": np.eye(4).tolist()}],
+        props=[{"path": str(TUB_MODEL.relative_to(ROOT)), "matrix": np.eye(4).tolist()}, *DRESSING],
     )
     return sc
