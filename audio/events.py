@@ -26,6 +26,7 @@ Read from the exported frames in order (and from the whitewater stage, if it ran
 Times are simulated seconds (an exported frame f is the state at time (f + 1) / fps).
 
     python audio/events.py out/balloon        writes out/balloon/audio/events.json
+    (--look / --set as for the renderer: they may change audio.materials and whitewater.dir)
 """
 
 import argparse
@@ -50,6 +51,7 @@ CELL = 0.06          # m: impact particles in touching cells of this size are on
 POUR_WINDOW = 0.6    # s: water this young (from an emitter) is the pour
 HIT_ACCEL = 30.0     # m/s^2 beyond gravity: a body hit something
 SAMPLES = 64         # bubbles and drops kept per frame (the others are represented by a weight)
+VERSION = 2          # of the detectors: events.json made by another version is detected again
 COLUMNS = {
     "impacts": ["t", "x", "y", "z", "power", "energy", "mass", "speed", "surface"],
     "pour": ["t", "x", "y", "z", "power", "energy", "mass", "speed", "surface"],
@@ -89,16 +91,25 @@ def collider_distance(colliders, x):
 
 def surface_share(x_all, x, r):
     """How much each of the points x is at a surface (1) rather than inside the water (0), from how
-    full the 3x3x3 cells of size 2r around it are (one particle per cell at rest density)."""
+    full the 3x3x3 cells of size 2r around it are (one particle per cell at rest density). The cells
+    are hashed (sorted keys), so memory grows with the particles, not with how far apart the points are."""
     d = 2.0 * r
-    lo, hi = x.min(0) - 3.5 * d, x.max(0) + 3.5 * d  # half a cell off: lattice points sit mid-cell
+    lo = x.min(0) - 3.5 * d  # half a cell off: lattice points sit mid-cell
+    hi = x.max(0) + 3.5 * d
     near = x_all[np.all((x_all >= lo) & (x_all <= hi), axis=1)]
-    shape = np.ceil((hi - lo) / d).astype(np.int64) + 1
-    count = np.bincount(np.ravel_multi_index(((near - lo) / d).astype(np.int64).T, shape),
-                        minlength=int(np.prod(shape))).reshape(shape).astype(np.float32)
-    full = ndimage.uniform_filter(count, size=3, mode="constant")  # mean particles per cell around
-    occupancy = full[tuple(((x - lo) / d).astype(np.int64).T)]
-    return np.clip((0.85 - occupancy) / 0.35, 0.0, 1.0)
+    span = np.ceil((hi - lo) / d).astype(np.int64) + 3
+
+    def key(c):
+        return (c[:, 0] * span[1] + c[:, 1]) * span[2] + c[:, 2]
+
+    cells, counts = np.unique(key(((near - lo) / d).astype(np.int64)), return_counts=True)
+    own = ((x - lo) / d).astype(np.int64)
+    total = np.zeros(len(x))
+    for off in np.stack(np.meshgrid(*[np.arange(-1, 2)] * 3, indexing="ij"), -1).reshape(-1, 3):
+        k = key(own + off)
+        i = np.clip(np.searchsorted(cells, k), 0, len(cells) - 1)
+        total += np.where(cells[i] == k, counts[i], 0)
+    return np.clip((0.85 - total / 27.0) / 0.35, 0.0, 1.0)
 
 
 def clusters(x, cell):
@@ -118,16 +129,16 @@ def clusters(x, cell):
 class Detector:
     """Walks through the frames once, keeping what is needed from the previous frame."""
 
-    def __init__(self, meta, ww_dir=None, rng=None):
+    def __init__(self, meta, materials=None, rng=None):
+        """materials: body name prefix -> material (render settings audio.materials)."""
         self.meta = meta
         self.r = meta["radius"]
         self.mass = WATER_DENSITY * (2 * self.r) ** 3  # one fluid particle
         self.colliders = meta["colliders"]
-        self.ww_dir = ww_dir
         self.rng = rng or np.random.default_rng(0)
         self.out = {k: [] for k in COLUMNS}
         self.out.update({"hits": [], "releases": [], "tears": [], "snaps": [], "slips": [], "clinks": []})
-        self.materials = meta.get("render", {}).get("audio", {}).get("materials", {})
+        self.materials = materials or {}
         self.prev = None
         self.times = []  # of the frames
         self.max_id = []  # (time, largest fluid id so far): what came out of an emitter when
@@ -389,16 +400,19 @@ def material(body, materials):
     return "metal" if density > 2500.0 else "rubber" if density < 600.0 else "wood"
 
 
-def detect(sim, frames=None, log=print):
-    """Events of an exported simulation (see the module docstring)."""
+def detect(sim, frames=None, cfg=None, log=print):
+    """Events of an exported simulation (see the module docstring); cfg: its render settings
+    (render/blender/acgblend/settings.py resolve), for the whitewater's directory and the materials."""
     from acgsim.export import frame_files, load_frame, load_meta
+    from render.blender.acgblend.settings import resolve
 
     sim = Path(sim)
     meta = load_meta(sim)
+    cfg = cfg or resolve(meta.get("render", {}))
     files = frame_files(sim)
     frames = sorted(f for f in (frames or files) if f in files)
-    ww_dir = sim / meta.get("render", {}).get("whitewater", {}).get("dir", "whitewater")
-    det = Detector(meta)
+    ww_dir = sim / cfg["whitewater"]["dir"]
+    det = Detector(meta, cfg["audio"]["materials"])
     t0 = time.perf_counter()
     for k, f in enumerate(frames):
         ww_file = ww_dir / f"{f:05d}.npz"
@@ -420,25 +434,36 @@ def detect(sim, frames=None, log=print):
 
 
 def main():
-    from acgsim.config import Stamp, parse_frames
+    from acgsim.config import Stamp, digest, parse_frames
     from acgsim.export import frame_files, load_meta
+    from render.blender.acgblend.settings import resolve
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("sim")
     ap.add_argument("--frames", default=None, help="start:stop:step[,...] (default: all exported)")
+    ap.add_argument("--look", nargs="*", default=[], help="look files, as for the renderer")
+    ap.add_argument("--set", nargs="*", default=[], help="single render settings, as for the renderer")
     ap.add_argument("--force", action="store_true", help="detect again even if nothing changed")
     args = ap.parse_args()
     sim = Path(args.sim)
-    frames = sorted(f for f in (parse_frames(args.frames) if args.frames else frame_files(sim)))
-    ww = sim / load_meta(sim).get("render", {}).get("whitewater", {}).get("dir", "whitewater") / "params.json"
+    meta = load_meta(sim)
+    cfg = resolve(meta.get("render", {}), args.look, args.set)
+    files = frame_files(sim)
+    frames = sorted(f for f in (parse_frames(args.frames) if args.frames else files) if f in files)
+    ww = sim / cfg["whitewater"]["dir"] / "params.json"
     out = sim / "audio" / "events.json"
-    params = {"frames": frames, "whitewater": json.loads(ww.read_text())["hash"] if ww.exists() else None,
+    stats = [(f, files[f].stat().st_size, files[f].stat().st_mtime_ns) for f in frames]
+    params = {"version": VERSION, "scene": digest(meta), "frames": [frames[0], frames[-1], len(frames)] if frames
+              else [], "files": digest(stats), "whitewater": json.loads(ww.read_text())["hash"] if ww.exists() else None,
+              "materials": cfg["audio"]["materials"],
               "detector": [IMPACT_RATE, IMPACT_ACCEL, CELL, POUR_WINDOW, HIT_ACCEL, SAMPLES]}
-    if Stamp(out.parent, params).check(has_files=False, force=args.force) and out.exists():  # one file, redone whole
+    stamp = Stamp(out.parent, params)
+    if out.exists() and stamp.matches() and not args.force:
         print(f"[events] {out} is up to date")
         return
-    events = detect(sim, frames)
+    events = detect(sim, frames, cfg)
     out.write_text(json.dumps(events))
+    stamp.write()
     counts = {k: len(v["rows"]) if isinstance(v, dict) and "rows" in v else len(v) for k, v in events.items()
               if isinstance(v, (list, dict)) and k != "flights"}
     print(f"[events] {out}: {counts}")

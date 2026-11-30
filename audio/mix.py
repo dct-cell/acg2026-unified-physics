@@ -50,12 +50,13 @@ PEAK = 10 ** (-1.0 / 20)  # -1 dBFS
 LEVELS = {  # dB: how well each kind radiates, relative to splashes of the same energy; the pop (a water
     # balloon stores ~10 J and lets it go in ~5 ms), the snap, the slip, the clink and the whoosh have
     # no energy of their own here and sit where they belong in the scene (balanced on balloon and backyard)
-    "impacts": 0.0, "pour": -14.0, "bubbles": -6.0, "drops": 0.0, "hits": 0.0, "pop": 4.0, "snap": 10.0,
+    "impacts": 0.0, "pour": -15.0, "bubbles": -6.0, "drops": 0.0, "hits": 0.0, "pop": 4.0, "snap": 10.0,
     "slip": 0.0, "clink": -10.0, "whoosh": -10.0, "garden": 0.0,
 }
 E_REF = 1.0             # J: an event dissipating this much sounds at its kind's level ...
 LOUDNESS = 0.4          # ... and one with energy E at (E / E_REF)^0.4 of it (gently compressed)
 DROP_MASS = 4.2e-6      # kg: a drop of spray 1 mm across
+POUR_TIME = 1.0 / 30.0  # s: the pour sounds as loud as the energy it dissipates in this time
 BIG_SPLASH = 50.0       # W: a splash this strong is given a recording (one per splash)
 MIN_IMPACT = 0.5        # W: weaker impacts are left out (the solver's own small splashes)
 WHOOSH_SPEED = 4.0      # m/s: darts faster than this whoosh (a thin fast body; a falling toy does not)
@@ -354,29 +355,38 @@ class Score:
             return
         frame = 1.0 / track.fps
         n = int(np.ceil(track.duration / frame)) + 1
-        power, pitch = np.zeros(n), np.ones(n)
+        power, count, pitch = np.zeros(n), np.zeros(n), np.ones(n)
         where = np.zeros((n, 3))
         for e in rows:
             when, p = track.place(e["t"])
             k = int(when / frame)
             power[k] += e["power"]
+            count[k] += 1
             pitch[k] = p
             where[k] = (e["x"], e["y"], e["z"])
+        seen = np.flatnonzero(count)
         if not power.any():
             return
-        p = float(np.median(pitch[power > 0]))
-        steady = ndimage.uniform_filter1d(power, max(3, int(round(0.25 / frame))))  # a pour sounds steady
-        energy = np.maximum(steady, 0.0) * frame * p  # J per video frame
+        # the mean power over the rows of a video frame (exports may be denser than the shot), bridged
+        # across short runs of video frames without a row, so the same pour sounds the same in every
+        # shot; a longer silence is a pause in the pour
+        window = max(3, int(round(0.25 / frame)))
+        level = np.interp(np.arange(n), seen, power[seen] / count[seen], left=0.0, right=0.0)
+        for a, b in zip(seen[:-1], seen[1:]):
+            if b - a > window:
+                level[a + 1:b] = 0.0
+        p = float(np.median(pitch[seen]))
+        steady = np.maximum(ndimage.uniform_filter1d(level, window), 0.0)  # a pour sounds steady
         env = np.interp(np.arange(int(n * frame * SR)) / SR, (np.arange(n) + 0.5) * frame,
-                        [amp(e) for e in energy])
+                        [amp(P * POUR_TIME) for P in steady])
         bed = self.lib.bed("pour")
         if bed is not None:
             sound = np.resize(varispeed(bed.mean(1), SR / p), len(env))
         else:  # bubbles at a rate that follows the power
-            rates = np.maximum(steady, 0.0) / max(steady.max(), 1e-9) * 400.0
+            rates = steady / max(steady.max(), 1e-9) * 400.0
             sound = synth.stream(SR / p, rates, frame * p, self.rng)[:len(env)]
         sound = synth.unit_rms(sound) * env[:len(sound)]  # a continuous sound: its level is its RMS
-        centre = (where[power > 0] * power[power > 0, None]).sum(0) / power.sum()
+        centre = (where[seen] * power[seen, None]).sum(0) / power[seen].sum()
         t_mid = float(np.mean([e["t"] for e in rows]))
         track.add(sound, 0.0, centre, t_mid, self.level["pour"])
 
@@ -392,7 +402,7 @@ class Score:
             frame = 1.0 / track.fps
             n = int(np.ceil(track.duration / frame)) + 1
             v = np.zeros(n)
-            pitches = []
+            pitches, places, times = [], [], []
             for ti, si, xi in zip(t[fast], speed[fast], np.asarray(fl["x"])[fast]):
                 spot = track.place(ti)
                 if spot is None:
@@ -400,12 +410,14 @@ class Score:
                 k = int(spot[0] / frame)
                 v[k] = max(v[k], si)
                 pitches.append(spot[1])
+                places.append(xi)
+                times.append(ti)
             if not v.any():
                 continue
             p = float(np.median(pitches))
             sound = synth.whoosh(SR / p, v, frame * p, self.rng)  # one value per video frame of the shot
-            mid = np.asarray(fl["x"])[fast][len(pitches) // 2]
-            track.add(sound, 0.0, mid, float(np.median(t[fast])), self.level["whoosh"])
+            mid = len(places) // 2  # where and when the shot shows the middle of the flight
+            track.add(sound, 0.0, places[mid], float(times[mid]), self.level["whoosh"])
 
     def garden(self, edit):
         """The ambience for the whole clip at GARDEN_LUFS, quieter and darker where the picture is slowed

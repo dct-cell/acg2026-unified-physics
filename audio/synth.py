@@ -135,9 +135,10 @@ def splash(fs, speed, mass, surface, rng):
 def stream(fs, rates, frame_seconds, rng, radii=(0.0008, 0.003)):
     """A pour landing in water: a cloud of small bubbles at the given rates (bubbles per second, one
     value per `frame_seconds` of physical time) over a soft hiss that follows the same envelope."""
+    rates = np.maximum(np.asarray(rates, float), 0.0)
     n = int(fs * frame_seconds * len(rates))
     out = np.zeros(n + int(fs * 0.2))
-    env = np.repeat(np.maximum(np.asarray(rates, float), 0.0), int(round(fs * frame_seconds)))[:n]
+    env = rates[np.minimum((np.arange(n) / (fs * frame_seconds)).astype(np.int64), len(rates) - 1)]
     expected = env.sum() / fs
     count = rng.poisson(expected) if expected > 0 else 0
     if count:
