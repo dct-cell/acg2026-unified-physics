@@ -75,8 +75,21 @@ Every stage reuses finished files, and every output directory remembers the sett
 with: a run never mixes frames of different settings (`--force` redoes them). Looks change without
 editing a scene: `--look a.json b.json` and `--set water.density=1.5` layer over the scene's
 render settings (`render/blender/acgblend/settings.py` lists every key; unknown keys are errors).
-`scripts/abtest.py experiments/<round>.json` renders variants side by side; `experiments/r0.sh`
-and `r1.sh` are the server rounds (capacity and timings, render and surface A/B).
+`scripts/abtest.py experiments/<round>.json` renders variants side by side.
+
+The server rounds are one command each (`experiments/*.sh`, from the repository root, with `BLENDER`
+exported); every round but the last leaves a few MB to look at in `renders/ab/<round>/`:
+
+| Round | What it does |
+|---|---|
+| `r0.sh` | capacity: time, GPU memory, export size and water-surface time at the target resolutions; A/B of the render fixes |
+| `r1.sh` | fixed physics at 2–3 mm, whitewater and wet maps, A/B of surface treatments, whitewater, wet surfaces, caustics, motion blur |
+| `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, sound events, camera paths, storyboards |
+| `r4.sh` | every shot at half resolution with its sound, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
+| `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` |
+
+The recordings in `assets/audio/` are not in git: copy that folder to the server (or download the
+files listed by `audio/library.py` there).
 
 ```bash
 # play with a scene in real time (coarser particles for interactive rates)
@@ -113,6 +126,7 @@ Scenes (`scenes/*.py`) are plain Python: objects, materials, scripted events, re
 .venv/bin/python tests/check_shell_contact.py    # water and a heavy box held by a pinned sheet (--particles-only: baseline)
 .venv/bin/python tests/check_reconstruction.py   # reconstructed surface: volume, mirrors, calm water, droplets
 .venv/bin/python tests/check_dart.py             # the dart crosses a ball of water and flies on (r <= 2 mm)
+.venv/bin/python tests/check_burst.py            # the balloon bursts with the water keeping its shape (--radius)
 ```
 
 ## Third-party
