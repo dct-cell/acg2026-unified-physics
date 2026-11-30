@@ -47,12 +47,16 @@ def slug(text: str) -> str:
 
 
 def recon_flags(params: dict) -> list:
+    """{"calm_blur": 1.5, "ghosts": ["deck", "tub"], "isotropic": true} -> render/reconstruct.py flags."""
     flags = []
     for k, v in params.items():
+        flag = "--" + k.replace("_", "-")
         if isinstance(v, bool):
-            flags += [f"--{k}"] if v else []
+            flags += [flag] if v else []
+        elif isinstance(v, (list, tuple)):
+            flags += [flag, *(str(x) for x in v)]
         else:
-            flags += [f"--{k}", str(v)]
+            flags += [flag, str(v)]
     return flags
 
 
