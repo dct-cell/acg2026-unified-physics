@@ -28,7 +28,7 @@ of (particle, frame, index), so the result does not depend on GPU thread order.
 Writes <sim>/whitewater/NNNNN.npz: x, v (float16), kind (0 spray, 1 foam, 2 bubble), size (m), life;
 and for the sound (audio/events.py) what happened since the previous frame: born (the last `born`
 particles are new), and the drops of spray that came down, on water or on a solid: drops_x,
-drops_speed (m/s, float16), drops_solid.
+drops_speed (m/s, float16: relative to the water it fell into, or into the solid), drops_solid.
 """
 
 import math
@@ -223,8 +223,8 @@ class Whitewater:
             v = self.dv[c][k]
             cnt, vw = self.water_at(x)
             kind = self.kind_of(cnt, self.dkind[c][k])
-            if kind != SPRAY and self.dkind[c][k] == SPRAY:
-                self.record_drop(x, v.norm(), 0)  # spray came back down into the water
+            if kind != SPRAY and self.dkind[c][k] == SPRAY:  # spray came back down into the water (spray
+                self.record_drop(x, (v - vw).norm(), 0)        # rejoining water it flies with is silent)
             if kind == SPRAY:
                 v += dt * (self.gravity - self.p["k_air"] * v)
             elif kind == FOAM:

@@ -1,4 +1,5 @@
-"""Turn an exported simulation into a video: water surface, whitewater and wet maps -> Cycles -> MP4.
+"""Turn an exported simulation into a video: water surface, whitewater and wet maps -> Cycles -> MP4,
+with its sound.
 
     python scripts/make_video.py out/backyard --timeline 0:390:2,390:480:1,480:600:2 \
         --res 1280 720 --samples 128 --fps 30 --out renders/backyard_preview
@@ -19,8 +20,10 @@ Stages, spread over --gpus GPUs (one process per GPU at a time):
      render/whitewater.py   spray, foam and bubbles, if whitewater.enabled (sequential, one GPU)
      render/wetmaps.py      wet deck, tub and bodies, if wet.enabled (sequential, one GPU)
   2. Blender (render/blender/render.py), frames dealt round-robin
+     audio/events.py        what makes a sound in the simulation (CPU, next to the renders)
   3. ffmpeg: the render settings' "grade" (warmth, vignette, grain; changing it needs no new render),
-     then the shots joined
+     then the shots joined; the edit (which frames play when) goes to <out>.edit.json
+  4. audio/mix.py: the soundtrack (<out>.wav), muxed into <out>.mp4 (--no-audio leaves it silent)
 Finished files are reused, so an interrupted run can simply be restarted; every output directory
 remembers the settings it was made with and refuses to mix in files made with other settings
 (--force redoes everything instead). Looks can be changed without editing the scene: --look a.json
@@ -39,11 +42,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "render" / "blender"))
-from acgblend.settings import resolve  # noqa: E402  (plain Python: no Blender needed)
+from render.blender.acgblend.settings import resolve  # noqa: E402  (plain Python: no Blender needed)
 from acgsim.config import parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_meta  # noqa: E402
 from gpujobs import GpuPool, blender  # noqa: E402
+from render.edit import Edit, fade_seconds  # noqa: E402
 
 
 def surface_flags(surface: dict) -> list:
@@ -132,10 +135,10 @@ def encode(frame_dir: Path, frames, fps, target: Path, grade: dict):
     print(f"video: {target} ({len(images)} frames, {len(images) / fps:.1f} s)")
 
 
-def join(videos, durations, transitions, fps, target: Path):
-    """Shots in order; a transition is "cut" or the seconds of a crossfade into that shot."""
-    fades = [0.0 if t in (None, "cut") else float(t) for t in transitions[1:]]
-    if not any(fades):
+def join(videos, edit: Edit, target: Path):
+    """The shots' videos in order, cut or crossfaded as the edit says."""
+    shots = edit.shots
+    if not any(s["fade"] for s in shots[1:]):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
             fh.write("".join(f"file '{Path(v).resolve()}'\n" for v in videos))
         ffmpeg(["-f", "concat", "-safe", "0", "-i", fh.name, "-c", "copy", "-movflags", "+faststart", target])
@@ -144,19 +147,19 @@ def join(videos, durations, transitions, fps, target: Path):
     inputs, chain = [], []
     for k, v in enumerate(videos):  # xfade needs inputs of one frame rate and time base
         inputs += ["-i", v]
-        chain.append(f"[{k}:v]fps={fps},settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[s{k}]")
+        chain.append(f"[{k}:v]fps={edit.fps:g},settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[s{k}]")
     # runs of shots joined by crossfades become one stream each (xfade), the runs are then concatenated
     # (an xfade standing in for a cut would end the stream when it reaches the end of its first input)
-    runs, last, length = [], "[s0]", durations[0]
-    for k in range(1, len(videos)):
-        d = fades[k - 1]
-        if d > 0:
-            offset = length - d  # the fade covers the last d seconds so far and the first d of shot k
+    runs, last, run_start = [], "[s0]", shots[0]["start"]
+    for k in range(1, len(shots)):
+        d = shots[k]["fade"]
+        if d > 0:  # the run's stream starts with its first shot: shot k joins it at its start
+            offset = shots[k]["start"] - run_start
             chain.append(f"{last}[s{k}]xfade=transition=fade:duration={d:.3f}:offset={offset:.3f}[x{k}]")
-            last, length = f"[x{k}]", offset + durations[k]
+            last = f"[x{k}]"
         else:
             runs.append(last)
-            last, length = f"[s{k}]", durations[k]
+            last, run_start = f"[s{k}]", shots[k]["start"]
     runs.append(last)
     if len(runs) > 1:
         chain.append(f"{''.join(runs)}concat=n={len(runs)}:v=1:a=0[joined]")
@@ -180,6 +183,7 @@ def main():
     ap.add_argument("--force", action="store_true", help="redo every stage, also into directories made otherwise")
     ap.add_argument("--gpus", type=int, default=1, help="parallel processes, one per GPU")
     ap.add_argument("--device", default="METAL" if platform.system() == "Darwin" else "CUDA")
+    ap.add_argument("--no-audio", action="store_true", help="no soundtrack")
     ap.add_argument("--dry-run", action="store_true", help="print the jobs of every stage, run nothing")
     args = ap.parse_args()
 
@@ -206,20 +210,30 @@ def main():
         pool.add([sys.executable, ROOT / "render/camera_track.py", args.sim, "--shots", *[s["name"] for s in shots]]
                  + (["--look", *args.look] if args.look else []) + (["--set", *args.set] if args.set else []))
     prepare(args, cfg, sorted({f for _, frames, _, _ in jobs for f in frames}), pool)
+    if not args.no_audio:  # needs the whitewater of stage 1; runs on the CPU while Blender renders
+        pool.add([sys.executable, ROOT / "audio/events.py", args.sim] + (["--force"] if args.force else []))
     render(args, jobs, pool)
     if args.dry_run:
         return
+    clip = out.with_suffix(".mp4")
+    edit = Edit(Path(args.sim).resolve(), load_meta(args.sim)["fps"], args.fps,
+                [{"name": name or "timeline", "frames": frames, "fade": fade_seconds(shot.get("transition"))}
+                 for (_, frames, _, name), shot in zip(jobs, shots)])
     if args.shots is None:
-        encode(out, jobs[0][1], args.fps, out.with_suffix(".mp4"), cfg["grade"])
-        return
-    videos = []
-    for (frame_dir, frames, _, name), shot in zip(jobs, shots):
-        grade = resolve(load_meta(args.sim).get("render", {}), args.look, args.set, shot=name)["grade"]
-        encode(frame_dir, frames, args.fps, out / f"{name}.mp4", grade)
-        videos.append(out / f"{name}.mp4")
-    durations = [len(frames) / args.fps for _, frames, _, _ in jobs]
-    join(videos, durations, [s.get("transition", "cut") for s in shots], args.fps, out.with_suffix(".mp4"))
-    print(f"clip: {out.with_suffix('.mp4')} ({len(shots)} shots, {sum(durations):.1f} s before transitions)")
+        encode(out, jobs[0][1], args.fps, clip, cfg["grade"])
+    else:
+        videos = []
+        for frame_dir, frames, _, name in jobs:
+            grade = resolve(load_meta(args.sim).get("render", {}), args.look, args.set, shot=name)["grade"]
+            encode(frame_dir, frames, args.fps, out / f"{name}.mp4", grade)
+            videos.append(out / f"{name}.mp4")
+        join(videos, edit, clip)
+    edit.write(out.with_suffix(".edit.json"))
+    print(f"clip: {clip} ({len(shots)} shots, {edit.length:.1f} s)")
+    if not args.no_audio:
+        from audio.mix import score_clip
+
+        score_clip(out.with_suffix(".edit.json"), clip, args.look, args.set)
 
 
 if __name__ == "__main__":

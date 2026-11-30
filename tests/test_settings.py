@@ -39,6 +39,13 @@ def test_merge():
             raise AssertionError(f"{bad} must fail")
         except KeyError:
             pass
+    opened = deep_merge({"audio": {"gains": {}, "pitch": 0.5}}, {"audio": {"gains": {"bubbles": -6}}})
+    assert opened["audio"]["gains"] == {"bubbles": -6}  # an empty dict is an open mapping
+    try:
+        deep_merge({"audio": {"gains": {}, "pitch": 0.5}}, {"audio": {"pich": 0.4}})
+        raise AssertionError("misspelt key next to an open mapping must fail")
+    except KeyError:
+        pass
     set_path(out, "water.density", 3.0)
     assert out["water"]["density"] == 3.0
     assert parse_assignment("water.absorption=[0.7, 0.9, 1.0]") == ("water.absorption", [0.7, 0.9, 1.0])
@@ -71,8 +78,7 @@ def test_stamp():
 def test_shots():
     """A shot's own look sits between the scene's settings and the command line's; shots may come
     from a look file."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "render" / "blender"))
-    from acgblend.settings import resolve
+    from render.blender.acgblend.settings import resolve
 
     shot = {"name": "close", "frames": "0:10", "camera": {"mode": "static"}, "transition": "cut",
             "look": {"exposure": 1.0, "water": {"density": 3.0}}}
@@ -80,6 +86,7 @@ def test_shots():
     assert resolve(scene)["exposure"] == 0.2
     cfg = resolve(scene, shot="close")
     assert cfg["exposure"] == 1.0 and cfg["water"]["density"] == 3.0
+    assert resolve({}, assignments=["audio.gains.bubbles=-6"])["audio"]["gains"] == {"bubbles": -6}
     cfg = resolve(scene, assignments=["exposure=0.5"], shot="close")  # the command line wins
     assert cfg["exposure"] == 0.5 and cfg["water"]["density"] == 3.0
     with tempfile.TemporaryDirectory() as tmp:

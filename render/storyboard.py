@@ -17,13 +17,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "render" / "blender"))
-from acgblend.settings import resolve  # noqa: E402
+from render.blender.acgblend.settings import resolve  # noqa: E402
 from acgsim.config import parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
 from acgsim.geometry.shapes import load_asset  # noqa: E402
 from acgsim.scene import TUB  # noqa: E402
-from camera_track import shot_path  # noqa: E402  (this directory)
+from render.camera_track import shot_path  # noqa: E402
 
 SENSOR = 36.0  # mm, horizontal (the renderer's camera)
 

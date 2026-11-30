@@ -19,6 +19,8 @@ PLAN.md
 assets/hdri/
 assets/textures/
 assets/models/
+# CC0 recordings downloaded by hand (python audio/library.py)
+assets/audio/
 
 # OS / IDE
 .DS_Store

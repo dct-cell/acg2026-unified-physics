@@ -62,6 +62,12 @@ DEFAULTS = {
                     "shutter": 0.5},  # by keyframes; open for this share of the time between video frames
     "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
                "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
+    "audio": {"materials": {},        # the soundtrack (audio/): body name prefix -> how it sounds hitting
+                                      # something ("rubber", "wood", "metal", "dart"; else from its density)
+              "pitch": 0.5,           # slow motion plays sounds slowdown^-pitch lower and longer (0.5:
+                                      # 16x slow motion sounds two octaves down)
+              "ambience": True,       # the garden under everything (a recording, else synthesised)
+              "gains": {}},           # dB per kind of sound, e.g. {"bubbles": -6} (audio/mix.py LEVELS)
     "bloom": {"share": 0.0,           # glow around highlights (compositor Glare, on the scene-linear image):
               "threshold": 1.0,       # share of glare in the result (0: off), brightness it starts at,
               "size": 7},             # and its reach (6-9)
@@ -112,12 +118,28 @@ def _layer(cfg: dict, override: dict) -> dict:
 
 def _assign(cfg: dict, dotted: str, value) -> None:
     key, _, rest = dotted.partition(".")
+    parent, _, last = dotted.rpartition(".")
     if key in OPTIONAL and rest:
         if cfg[key] is None:
             cfg[key] = {}
         cfg[key][rest] = value
+    elif parent and _default(parent) == {}:  # an open mapping, e.g. audio.gains.bubbles=-6
+        node = cfg
+        for k in parent.split("."):
+            node = node[k]
+        node[last] = value
     else:
         set_path(cfg, dotted, value)
+
+
+def _default(dotted: str):
+    """The default of a dotted setting (None if there is none)."""
+    node = DEFAULTS
+    for k in dotted.split("."):
+        if not isinstance(node, dict) or k not in node:
+            return None
+        node = node[k]
+    return node
 
 
 def resolve(scene_render: dict, looks=(), assignments=(), shot: str = None) -> dict:

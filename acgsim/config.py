@@ -43,13 +43,14 @@ def parse_frames(spec: str) -> list:
 def deep_merge(base: dict, override: dict, strict: bool = True, _path: str = "") -> dict:
     """A copy of `base` with `override` merged in: nested dicts merge key by key, other values
     (numbers, lists, None) are replaced. With strict=True a key that `base` does not have is an
-    error, so a misspelt setting fails loudly instead of silently changing nothing."""
+    error, so a misspelt setting fails loudly instead of silently changing nothing; an empty dict in
+    `base` is an open mapping (e.g. per-name entries), whose keys are free."""
     out = copy.deepcopy(base)
     for key, value in override.items():
         if strict and key not in out:
             raise KeyError(f"unknown setting '{_path}{key}'")
         if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = deep_merge(out[key], value, strict, f"{_path}{key}.")
+            out[key] = deep_merge(out[key], value, strict and bool(out[key]), f"{_path}{key}.")
         else:
             out[key] = copy.deepcopy(value)
     return out

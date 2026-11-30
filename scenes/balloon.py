@@ -185,6 +185,7 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
             {"frame": 640, "location": (-0.25, -0.92, 1.02), "target": (0.0, 0.0, 0.26), "lens": 37.0},
         ],
         shots=SHOTS,
+        audio={"materials": {"dart": "dart"}},
         sun={"elevation": 42.0},  # a low sun would leave the water in the tub in the shadow of its wall
         cloth={"style": "latex", "color": (0.24, 0.0, 0.003), "stretched_color": (0.42, 0.0, 0.004),
                "roughness": 0.3, "translucency": 0.25, "thickness": 0.0006},  # relaxed rubber 0.6 mm thick

@@ -160,8 +160,7 @@ def main():
     ap.add_argument("--look", nargs="*", default=[], help="look files, as for the renderer (they may change shots)")
     ap.add_argument("--set", nargs="*", default=[], help="single render settings, as for the renderer")
     args = ap.parse_args()
-    sys.path.insert(0, str(ROOT / "render" / "blender"))
-    from acgblend.settings import resolve
+    from render.blender.acgblend.settings import resolve
 
     sim = Path(args.sim_dir)
     meta = load_meta(sim)
