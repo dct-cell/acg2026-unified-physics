@@ -114,10 +114,10 @@ class Stamp:
                 self.write()
                 return False
             raise SystemExit(f"{self.path.parent} holds files made with other parameters "
-                             f"({old} != {self.hash}); use another output directory or --force")
+                             f"({old} != {self.hash}); use another output directory, delete this one or --force")
         if has_files and not force:
             raise SystemExit(f"{self.path.parent} holds files of unknown parameters; "
-                             f"use another output directory or --force")
+                             f"use another output directory, delete this one or --force")
         self.write()
         return False
 

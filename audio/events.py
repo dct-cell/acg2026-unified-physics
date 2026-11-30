@@ -453,7 +453,8 @@ def main():
     ww = sim / cfg["whitewater"]["dir"] / "params.json"
     out = sim / "audio" / "events.json"
     stats = [(f, files[f].stat().st_size, files[f].stat().st_mtime_ns) for f in frames]
-    params = {"version": VERSION, "scene": digest(meta), "frames": [frames[0], frames[-1], len(frames)] if frames
+    params = {"version": VERSION, "scene": digest({k: v for k, v in meta.items() if k != "render"}),  # not the looks
+              "frames": [frames[0], frames[-1], len(frames)] if frames
               else [], "files": digest(stats), "whitewater": json.loads(ww.read_text())["hash"] if ww.exists() else None,
               "materials": cfg["audio"]["materials"],
               "detector": [IMPACT_RATE, IMPACT_ACCEL, CELL, POUR_WINDOW, HIT_ACCEL, SAMPLES]}

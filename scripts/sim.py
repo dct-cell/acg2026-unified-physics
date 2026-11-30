@@ -8,6 +8,9 @@
 Frames are written uncompressed on a background thread (acgsim/export.py); --export writes only
 the frames a video uses (large runs are limited by disk space, not by simulation time): a frame
 list, or "shots" for the frames of the scene's shot list (render settings "shots").
+
+--frames 0 only rewrites scene.json, e.g. after the scene's render settings or shots were edited: with
+the options of the run that made the frames (it refuses if anything but the render settings differs).
 """
 
 import argparse
@@ -78,7 +81,15 @@ def main():
         from acgsim.export import FrameWriter
 
         out.mkdir(parents=True, exist_ok=True)
-        (out / "scene.json").write_text(json.dumps(world.static_metadata()))
+        meta = world.static_metadata()
+        if not args.frames and (out / "scene.json").exists():  # a refresh: only the render settings may change
+            old = json.loads((out / "scene.json").read_text())
+            new = json.loads(json.dumps(meta))
+            changed = sorted(k for k in old.keys() | new.keys() if k != "render" and old.get(k) != new.get(k))
+            if changed:
+                raise SystemExit(f"{out} was simulated with other {changed}: give the --set, --param and "
+                                 f"--precision of that run")
+        (out / "scene.json").write_text(json.dumps(meta))
         writer = FrameWriter(out / "frames")
         spec = ",".join(s["frames"] for s in scene.render.get("shots", [])) if args.export == "shots" else args.export
         if args.export == "shots" and not spec:
