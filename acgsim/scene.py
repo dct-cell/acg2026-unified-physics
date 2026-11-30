@@ -44,6 +44,8 @@ class SimParams:
     fluid_adhesion: Optional[float] = 0.0  # the same between water and solid particles (None: = cohesion);
                                        # 0: water does not cling to bodies (real adhesion is far too weak
                                        # at this scale to hold a dart or a duck)
+    fluid_wall_density: bool = False   # colliders add the density of the fluid that would fill their side
+                                       # (water at a wall is not under-dense; see physics/fluid.py)
     cloth_iterations: int = 1          # cloth constraint sweeps per solver iteration (cheap, stiffer cloth)
     # contacts
     friction_static: float = 0.5
@@ -56,7 +58,8 @@ class SimParams:
     max_speed: float = 25.0
     damping: float = 0.0               # global linear velocity damping per second
     settle_time: float = 0.0           # pre-roll: until this time the damping is settle_damping, so a
-    settle_damping: float = 0.0        # scene (e.g. a hanging balloon) starts its shot at rest
+    settle_damping: float = 0.0        # scene (e.g. a hanging balloon) starts its shot at rest; cohesion
+                                       # and adhesion ramp in over it (no start-up jerk of the free surface)
     sor: float = 1.0                   # over-relaxation for averaged (Jacobi) contact corrections
 
 

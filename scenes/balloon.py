@@ -85,7 +85,7 @@ def tub_water(d, depth=TUB_WATER):
     g = np.arange(-TUB_R1, TUB_R1, d) + 0.5 * d
     x, y, h = (a.reshape(-1) for a in np.meshgrid(g, g, np.arange(0.5 * d, depth, d), indexing="ij"))
     slope = (TUB_R1 - TUB_R0) / (TUB_RIM - TUB_FLOOR)
-    keep = np.hypot(x, y) < TUB_R0 + slope * h - 0.5 * d
+    keep = np.hypot(x, y) < TUB_R0 + slope * h - 0.5 * d * np.hypot(1.0, slope)  # half a spacing from the wall
     return np.stack([x[keep], y[keep], TUB_FLOOR + h[keep]], 1)
 
 

@@ -36,7 +36,7 @@ def projection(adhesion):
     w._gather()
     w.fluid.compute_psi()
     p0 = w.p.to_numpy()[: w.n].astype(np.float64)
-    w.fluid.solve_density()
+    w.fluid.solve_density(1.0)
     dp = w.p.to_numpy()[: w.n].astype(np.float64) - p0
     m = 1.0 / w.w.to_numpy()[: w.n]
     impulse = (m[:, None] * dp).sum(0)

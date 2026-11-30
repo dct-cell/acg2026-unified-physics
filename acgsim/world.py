@@ -165,10 +165,10 @@ class World:
 
         # ---- solvers
         self.grid = NeighborGrid(cap, 4.0 * self.radius)
+        self.collider_shapes = ColliderShapes(scene.colliders)  # the fluid's wall density uses them too
         has_fluid = bool(scene.fluid_blocks) or bool(scene.emitters)
         self.fluid = FluidSolver(self) if has_fluid else None
         self.contacts = ContactSolver(self) if (scene.cloths or scene.rigids) else None
-        self.collider_shapes = ColliderShapes(scene.colliders)
         self.colliders = Colliders(self, self.collider_shapes)
         self.cloth = ClothSolver(self, scene.cloths, self.cloth_offsets) if scene.cloths else None
         self.rigid = RigidSolver(self, scene.rigids, self.rigid_offsets) if scene.rigids else None
@@ -226,7 +226,7 @@ class World:
                 self.colliders.solve()
             if self.fluid is not None:
                 with self._stage("fluid density"):
-                    self.fluid.solve_density()
+                    self.fluid.solve_density(self._tension())
             if self.cloth is not None:
                 with self._stage("cloth"):
                     self.cloth.solve(dt)
@@ -253,6 +253,11 @@ class World:
                 self.cloth.tear()
             self._commit()
         self.time += dt
+
+    def _tension(self) -> float:
+        """Share of the fluid's cohesion and adhesion: ramped in over the settle phase."""
+        settle = self.params.settle_time
+        return 1.0 if settle <= 0.0 else min(self.time / settle, 1.0)
 
     @contextmanager
     def _stage(self, name):

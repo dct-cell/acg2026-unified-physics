@@ -25,6 +25,22 @@ too few neighbours) is only kept in part:
 Both partners of a pair read the same stored value, so every pair term is equal and opposite and
 momentum is conserved. After the position solve, vorticity confinement and XSPH viscosity modify
 the velocities.
+
+Walls (fluid_wall_density, off by default). The analytic colliders have no particles, so water
+next to the deck or a tub wall counts as under-dense, and cohesion pulls it off the wall. A
+collider can therefore add what is missing behind it: the layers of a rest lattice at the distances
+z_k = s + (2k+1) r from a particle at signed distance s (the fluid's first layer rests at s = r),
+each spread over its plane (areal density 1/d^2), which is exact for laterally averaged positions:
+
+    density   rho_wall = 1/d^2 sum_k pi poly6 / 4 (h^2 - z_k^2)^4        (poly6 over a plane)
+    gradient  1/d^2 sum_k dD/dz(z_k) n,   D(z) = 30/h^6 (h (h-z)^4 / 4 - (h-z)^5 / 5)   (spiky)
+
+The wall is immovable (no reaction); compression pushes water off it, tension follows the adhesion
+rule (la), so with fluid_adhesion = 0 a wall never pulls water. (A continuum half-space instead
+overestimates the missing density at s = r by 14 % of itself: the first layer then starts with
+2.6 % compression, a shock.) Measured at r = 3 mm, it did not calm the start of still water in the
+tub (that noise floor, ~3 cm/s, is the PBF solve's own) nor change how two-layer films on the deck
+spread or tear, so it stays an option for A/B comparisons in full scenes.
 """
 
 import math
@@ -71,12 +87,19 @@ class FluidSolver:
         self.xsph_rate = prm.xsph
         self.cohesion = float(prm.fluid_cohesion)
         self.adhesion = self.cohesion if prm.fluid_adhesion is None else float(prm.fluid_adhesion)
+        self.walls = world.collider_shapes
+        self.n_walls = self.walls.count if prm.fluid_wall_density else 0
+        d = 2.0 * r
+        self.wall_rho = math.pi * self.poly6 / (4.0 * d * d * self.rho0)  # layer density / rho0
+        self.wall_grad = 30.0 / (self.h ** 6 * d * d * self.rho0)          # layer gradient / rho0
+        self.wall_layers = int(math.ceil(2.0 * self.h / d)) + 1           # layers within h of a particle
 
         cap = world.capacity
         self.lam_s = ti.field(float, shape=cap)    # lc: lambda as seen by water neighbours
         self.lam_a_s = ti.field(float, shape=cap)  # la: lambda as seen by solid neighbours
         self.psi_s = ti.field(float, shape=cap)
         self.omega_s = ti.Vector.field(3, float, shape=cap)
+        self.wall_g_s = ti.Vector.field(3, float, shape=cap)  # walls' part of grad C_i
 
     # ------------------------------------------------------------------ SPH kernels
     @ti.func
@@ -96,19 +119,37 @@ class FluidSolver:
             res = (self.spiky * x * x / rl) * r
         return res
 
+    @ti.func
+    def wall_terms(self, s):
+        """Density (relative to rho0) and gradient factor (along the wall normal, divided by rho0) of
+        the lattice layers missing behind a wall at signed distance s (see the module docstring)."""
+        rho = 0.0
+        slope = 0.0
+        r = 0.25 * self.h
+        for k in ti.static(range(self.wall_layers)):
+            z = s + (2 * k + 1) * r
+            az = ti.abs(z)
+            if az < self.h:
+                q = self.h2 - z * z
+                rho += q * q * q * q
+                t = self.h - az
+                slope -= z * t * t * t
+        return self.wall_rho * rho, self.wall_grad * slope
+
     # ------------------------------------------------------------------ host API
     def post_velocity(self, dt: float):
         self._post_velocity(dt, min(self.xsph_rate * dt, 1.0))  # XSPH per substep: independent of dt
 
     # ------------------------------------------------------------------ kernels (ordered top-level loops)
     @ti.kernel
-    def solve_density(self):
-        """One PBF iteration: gather predicted positions, lambda, position correction, apply."""
+    def solve_density(self, tension: float):
+        """One PBF iteration: gather predicted positions, lambda, position correction, apply.
+        `tension` scales cohesion and adhesion (World ramps them in while a scene settles)."""
         w = self.world
         for k in range(w.n_particles[None]):
             w.ps[k] = w.p[w.grid.sorted_id[k]]
         for k in range(w.n_particles[None]):
-            self._lambda(k)
+            self._lambda(k, tension)
         for k in range(w.n_particles[None]):
             self._delta(k)
         for i in range(w.n_particles[None]):
@@ -150,11 +191,12 @@ class FluidSolver:
             self.psi_s[k] = psi
 
     @ti.func
-    def _lambda(self, k):
+    def _lambda(self, k, tension):
         w = self.world
         g = w.grid
         lam_c = 0.0
         lam_a = 0.0
+        wall_g = ti.Vector([0.0, 0.0, 0.0])
         if w.phase_s[k] == FLUID:
             xi = w.ps[k]
             rho = 0.0
@@ -179,15 +221,25 @@ class FluidSolver:
                             gr = psi * self.grad_w(r) / self.rho0
                             grad_i += gr
                             sum_g2 += w.w_s[kk] * gr.dot(gr)
+            if ti.static(self.n_walls > 0):
+                for wc in range(self.n_walls):
+                    dist, nrm = self.walls.sdf(wc, xi)
+                    if dist < self.h:
+                        rho_w, slope = self.wall_terms(dist)
+                        rho += self.rho0 * rho_w
+                        wall_g += slope * nrm
+                grad_i += wall_g
             C = rho / self.rho0 - 1.0
             den = sum_g2 + grad_i.dot(grad_i) + self.eps
             lam_c = -C / den
             lam_a = lam_c
             if C < 0.0:  # under-dense (free surface / spray): weak cohesion and adhesion only
-                lam_c = -(C * self.cohesion) / den
-                lam_a = -(C * self.adhesion) / den
+                lam_c = -(C * (self.cohesion * tension)) / den
+                lam_a = -(C * (self.adhesion * tension)) / den
         self.lam_s[k] = lam_c
         self.lam_a_s[k] = lam_a
+        if ti.static(self.n_walls > 0):
+            self.wall_g_s[k] = wall_g
 
     @ti.func
     def _delta(self, k):
@@ -218,6 +270,8 @@ class FluidSolver:
                             elif w.phase_s[kk] == FLUID:
                                 acc += self.lam_a_s[kk] * self.grad_w(r)
             if ph == FLUID:
+                if ti.static(self.n_walls > 0):
+                    acc += self.lam_a_s[k] * self.rho0 * self.wall_g_s[k]  # walls: no reaction
                 acc /= self.rho0
             else:
                 acc *= w.w_s[k] * self.psi_s[k] / self.rho0
