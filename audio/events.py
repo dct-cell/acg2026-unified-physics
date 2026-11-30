@@ -140,13 +140,15 @@ class Detector:
         t = float(fr["time"])
         self.times.append(round(t, 6))
         ids = fr.get("fluid_id")
+        if ids is None and fr.get("fluid_x") is not None:  # exports from before fluid_id: in order, none new
+            ids = np.arange(len(fr["fluid_x"]), dtype=np.int64)
         if ids is not None and len(ids):
             self.max_id.append((t, int(ids.max())))
         if self.prev is not None:
             p = self.prev
             dt = t - p["t"]
             if dt > 0:
-                self._water(p, fr, t, dt)
+                self._water(p, fr, ids, t, dt)
                 self._cloth_tears(p, fr, t)
         self._whitewater(ww, t)
         if "rigid_com" in fr:
@@ -155,11 +157,13 @@ class Detector:
         self.prev = {"t": t, "x": fr.get("fluid_x"), "v": fr.get("fluid_v"), "id": ids,
                      **{k: fr[k] for k in fr if k.startswith("cloth")}}
 
-    def _water(self, p, fr, t, dt):
+    def _water(self, p, fr, ids1, t, dt):
         """Impacts and the pour between the previous frame and this one."""
         if p["x"] is None or fr.get("fluid_x") is None or not len(p["x"]) or not len(fr["fluid_x"]):
             return
-        ids0, ids1 = p["id"], fr["fluid_id"]
+        ids0 = p["id"]
+        if "fluid_id" not in fr and len(p["x"]) != len(fr["fluid_x"]):
+            return  # an old export whose particles changed: they cannot be matched
         if len(ids0) == len(ids1) and np.array_equal(ids0, ids1):
             i0 = i1 = slice(None)
         else:  # particles were added or retired: match the ones in both frames (ids are sorted)
