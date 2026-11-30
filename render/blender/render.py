@@ -28,7 +28,7 @@ import bpy  # noqa: E402
 
 from acgblend.camera import CameraPath, CameraRig  # noqa: E402
 from acgblend.dump import dump_scene  # noqa: E402
-from acgblend.dynamic import ClothView, RigidViews, Rigging, WaterView, WhitewaterView  # noqa: E402
+from acgblend.dynamic import ClothView, ParticleView, RigidViews, Rigging, WaterView, WhitewaterView  # noqa: E402
 from acgblend.lighting import setup_bloom, setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import Props, add_floor, add_glass_tank, add_posts, add_strings  # noqa: E402
@@ -101,16 +101,18 @@ def main():
     if cfg["glass_tank"]:
         add_glass_tank(meta)
     props = Props(cfg)
-    water = WaterView(cfg, sim / args.mesh_dir)
-    cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"], cm.get("pre_tension", 1.0))
-              for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
-    bodies = RigidViews(meta)
     rigging = Rigging(cfg, meta) if cfg["rigging"] and meta["cloths"] and "pinned" in meta["cloths"][0] else None
-    whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])
+    particles = ParticleView(meta) if cfg["view"] == "particles" else None
+    if not particles:
+        water = WaterView(cfg, sim / args.mesh_dir)
+        cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"], cm.get("pre_tension", 1.0))
+                  for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
+        bodies = RigidViews(meta)
+        whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])
+        wet = WetView(cfg, sim, bodies.bodies)
+        if cfg["water"]["shadows"] == "caustics":
+            setup_caustics(water.obj)
     adjust_materials(cfg["material_overrides"])
-    wet = WetView(cfg, sim, bodies.bodies)
-    if cfg["water"]["shadows"] == "caustics":
-        setup_caustics(water.obj)
 
     blur = cfg["motion_blur"]["enabled"]
     timeline = parse_frames(args.timeline) if args.timeline else None  # None: every frame is one step
@@ -126,21 +128,25 @@ def main():
             continue
         t0 = time.perf_counter()
         fr = load_frame(files[fi])
-        water.update(fi)
-        whitewater.update(fi)
-        for cv in cloths:
-            cv.update(fr)
-        bodies.update(fr)
+        if particles:
+            particles.update(fr)
+        else:
+            water.update(fi)
+            whitewater.update(fi)
+            for cv in cloths:
+                cv.update(fr)
+            bodies.update(fr)
+            wet.update(fi, float(fr["time"]))
         props.pose(float(fr["time"]))
         if rigging:
             rigging.update(fr)
-        wet.update(fi, float(fr["time"]))
         camera.pose(fi)
         if blur:
             step = video_step(timeline, fi) if timeline else 1
             bpy.context.scene.render.motion_blur_shutter = cfg["motion_blur"]["shutter"] * step
             near = [(f, fr if f == fi else load_frame(files[f])) for f in neighbours(files, fi)]
-            bodies.keyframe(near)
+            if not particles:
+                bodies.keyframe(near)
             props.keyframe([(f, float(data["time"])) for f, data in near])
             if rigging:
                 rigging.keyframe(near)

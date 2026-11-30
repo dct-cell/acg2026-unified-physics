@@ -1,0 +1,5 @@
+{
+ "view": "particles",
+ "motion_blur": {"enabled": false},
+ "bloom": {"share": 0.0}
+}

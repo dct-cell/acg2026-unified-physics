@@ -59,21 +59,23 @@ def surface_flags(surface: dict) -> list:
 
 
 def prepare(args, cfg, frames, pool):
-    """Stage 1: water surfaces in chunks, whitewater and wet maps (sequential) next to them."""
-    py, force = sys.executable, ["--force"] if args.force else []
-    upto = f"0:{max(frames) + 1}"  # sequential stages need every exported frame up to the last one
-    if cfg["whitewater"]["enabled"]:
-        pool.add([py, ROOT / "render/whitewater.py", args.sim, "--frames", upto, "--out", cfg["whitewater"]["dir"],
-                  *force])
-    if cfg["wet"]["enabled"]:
-        pool.add([py, ROOT / "render/wetmaps.py", args.sim, "--frames", upto, "--out", cfg["wet"]["dir"], *force])
-    chunks = max(1, 2 * args.gpus)
-    remesh = [] if args.remesh else ["--skip-existing"]
-    for k in range(chunks):
-        mine = frames[k::chunks]
-        if mine:
-            pool.add([py, ROOT / "render/reconstruct.py", args.sim, "--frames", ",".join(map(str, mine)),
-                      "--out", cfg["surface"]["dir"], *surface_flags(cfg["surface"]), *remesh, *force])
+    """Stage 1: water surfaces in chunks, whitewater and wet maps (sequential) next to them (none of it
+    for the particle view), and whatever was queued before (camera paths)."""
+    if cfg["view"] != "particles":
+        py, force = sys.executable, ["--force"] if args.force else []
+        upto = f"0:{max(frames) + 1}"  # sequential stages need every exported frame up to the last one
+        if cfg["whitewater"]["enabled"]:
+            pool.add([py, ROOT / "render/whitewater.py", args.sim, "--frames", upto, "--out",
+                      cfg["whitewater"]["dir"], *force])
+        if cfg["wet"]["enabled"]:
+            pool.add([py, ROOT / "render/wetmaps.py", args.sim, "--frames", upto, "--out", cfg["wet"]["dir"], *force])
+        chunks = max(1, 2 * args.gpus)
+        remesh = [] if args.remesh else ["--skip-existing"]
+        for k in range(chunks):
+            mine = frames[k::chunks]
+            if mine:
+                pool.add([py, ROOT / "render/reconstruct.py", args.sim, "--frames", ",".join(map(str, mine)),
+                          "--out", cfg["surface"]["dir"], *surface_flags(cfg["surface"]), *remesh, *force])
     pool.run()
 
 
@@ -190,6 +192,7 @@ def main():
     if (args.timeline is None) == (args.shots is None):
         raise SystemExit("give either --timeline or --shots")
     cfg = resolve(load_meta(args.sim).get("render", {}), args.look, args.set)
+    args.no_audio = args.no_audio or cfg["view"] == "particles"  # the particle view is for comparisons
     files = frame_files(args.sim)
     out = Path(args.out)
     if args.shots is None:

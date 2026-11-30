@@ -27,6 +27,7 @@ DEFAULTS = {
     "floor": None,                    # {"texture", "scale", "size", "z"}
     "camera": {"location": (2.0, -2.0, 1.2), "target": (0.0, 0.0, 0.3), "lens": 40.0, "fstop": 0.0},
     "camera_keys": None,              # [{"frame", "location", "target", "lens"}], smoothly interpolated
+    "view": "render",                 # "render", or "particles": the simulation as particles (for comparison)
     "shots": [],                      # [{"name", "frames", "camera", "focus", "look", "transition"}] the
                                       # scene's clip, in order: frames (sim frames, e.g. "96:200:1"),
                                       # camera (render/camera_track.py: static, keys or track), focus
@@ -166,6 +167,8 @@ def resolve(scene_render: dict, looks=(), assignments=(), shot: str = None) -> d
                 raise KeyError(f"unknown setting(s) {sorted(unknown)} in an entry of '{key}'")
     if cfg["water"]["shadows"] not in WATER_SHADOWS:
         raise ValueError(f"water.shadows must be one of {WATER_SHADOWS}")
+    if cfg["view"] not in ("render", "particles"):
+        raise ValueError("view must be 'render' or 'particles'")
     return cfg
 
 

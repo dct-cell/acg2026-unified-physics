@@ -7,7 +7,7 @@ from mathutils import Matrix, Vector
 from acgsim.export import load_frame, read_ply
 
 from .common import link, set_geometry
-from .materials import (bubble_material, cloth_material, foam_material, principled, spray_material,
+from .materials import (bubble_material, cloth_material, foam_material, principled, speed_material, spray_material,
                         water_material)
 from .set_dressing import POST_SIDE, import_model, post_positions, rope_curve, rope_material
 
@@ -309,3 +309,35 @@ class Rigging:
             for fc in ring.animation_data.action.fcurves:
                 for kp in fc.keyframe_points:
                     kp.interpolation = "LINEAR"
+
+
+class ParticleView:
+    """The simulation itself (render settings "view": "particles"), for comparing it with the render:
+    every particle a sphere of its radius; the water coloured by its speed (deep blue at rest to white
+    at 4 m/s), cloth orange, the bodies red."""
+
+    def __init__(self, meta):
+        self.r = meta["radius"]
+        self.water = points_object("ParticleWater", speed_material(), 1.0)
+        self.cloth = points_object("ParticleCloth", principled("ParticleCloth", color=(0.85, 0.32, 0.05),
+                                                               roughness=0.5), 1.0)
+        self.bodies = points_object("ParticleBodies", principled("ParticleBodies", color=(0.7, 0.04, 0.04),
+                                                                 roughness=0.4), 1.0)
+        self.points = [np.asarray(b.get("points", b["vertices"]), np.float64) for b in meta["rigids"]]
+
+    def update(self, fr):
+        x = fr.get("fluid_x")
+        if x is not None:
+            v = fr["fluid_v"]
+            set_points(self.water.data, x, np.full(len(x), self.r), v)
+            self.water.data.attributes.new("speed", "FLOAT", "POINT").data.foreach_set(
+                "value", np.linalg.norm(v, axis=1).astype(np.float32))
+            self.water.data.update()
+        keys = sorted(k for k in fr if k.startswith("cloth") and k.endswith("_x"))
+        if keys:
+            cx = np.concatenate([fr[k] for k in keys])
+            cv = np.concatenate([fr.get(k[:-2] + "_v", np.zeros_like(fr[k])) for k in keys])
+            set_points(self.cloth.data, cx, np.full(len(cx), self.r), cv)
+        if self.points:
+            bx = np.concatenate([com + pts @ R.T for com, R, pts in zip(fr["rigid_com"], fr["rigid_R"], self.points)])
+            set_points(self.bodies.data, bx, np.full(len(bx), self.r), np.zeros_like(bx))

@@ -291,3 +291,23 @@ def bubble_material():
     gets the relative index of refraction of air in water, 1 / 1.333."""
     return principled("Bubble", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.0 / 1.333,
                       **{"Transmission Weight": 1.0})
+
+
+def speed_material(top=4.0):
+    """Particles coloured by their "speed" attribute: deep blue at rest, through cyan, to white at `top`
+    m/s (the particle view: water as the simulation sees it)."""
+    mat = principled("ParticleWater", roughness=0.3)
+    nt = mat.node_tree
+    speed = nt.nodes.new("ShaderNodeAttribute")
+    speed.attribute_name = "speed"
+    scale = nt.nodes.new("ShaderNodeMapRange")
+    scale.inputs["From Max"].default_value = top
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (0.02, 0.10, 0.45, 1.0)
+    ramp.color_ramp.elements[1].color = (0.95, 0.97, 1.0, 1.0)
+    mid = ramp.color_ramp.elements.new(0.4)
+    mid.color = (0.05, 0.50, 0.85, 1.0)
+    nt.links.new(speed.outputs["Fac"], scale.inputs["Value"])
+    nt.links.new(scale.outputs["Result"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    return mat
