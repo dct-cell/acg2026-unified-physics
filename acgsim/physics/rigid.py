@@ -40,12 +40,12 @@ class RigidSolver:
         self.n_chunks = len(chunks)
         self.chunk = ti.Vector.field(3, ti.i32, shape=self.n_chunks)  # start, end, body
         self.chunk.from_numpy(np.asarray(chunks, np.int32))
-        self.active_mass = ti.field(ti.f32, shape=nb)  # mass of the particles that are not held
-        self.com = ti.Vector.field(3, ti.f32, shape=nb)
-        self.com_acc = ti.Vector.field(3, ti.f32, shape=nb)
-        self.A = ti.Matrix.field(3, 3, ti.f32, shape=nb)
-        self.R = ti.Matrix.field(3, 3, ti.f32, shape=nb)
-        self.rq = ti.Vector.field(3, ti.f32, shape=world.capacity)
+        self.active_mass = ti.field(float, shape=nb)  # mass of the particles that are not held
+        self.com = ti.Vector.field(3, float, shape=nb)
+        self.com_acc = ti.Vector.field(3, float, shape=nb)
+        self.A = ti.Matrix.field(3, 3, float, shape=nb)
+        self.R = ti.Matrix.field(3, 3, float, shape=nb)
+        self.rq = ti.Vector.field(3, float, shape=world.capacity)
         self.sharp = ti.field(ti.i32, shape=nb)
         self.sharp.from_numpy(np.array([b.sharp for b in bodies], np.int32))
 
@@ -69,7 +69,7 @@ class RigidSolver:
         for b in range(self.n_bodies):
             self.com_acc[b] = ti.Vector([0.0, 0.0, 0.0])
             self.active_mass[b] = 0.0
-            self.A[b] = ti.Matrix.zero(ti.f32, 3, 3)
+            self.A[b] = ti.Matrix.zero(float, 3, 3)
         for c in range(self.n_chunks):
             b = self.chunk[c][2]
             acc = ti.Vector([0.0, 0.0, 0.0])
@@ -85,7 +85,7 @@ class RigidSolver:
                 self.com[b] += self.com_acc[b] / self.active_mass[b]
         for c in range(self.n_chunks):
             b = self.chunk[c][2]
-            A = ti.Matrix.zero(ti.f32, 3, 3)
+            A = ti.Matrix.zero(float, 3, 3)
             for i in range(self.chunk[c][0], self.chunk[c][1]):
                 if w.w[i] > 0.0:
                     A += ((w.p[i] - self.com[b]) / w.w[i]).outer_product(self.rq[i])

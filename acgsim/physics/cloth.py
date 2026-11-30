@@ -158,14 +158,14 @@ class ClothSolver:
         self.n_constraints = len(ij)
         self.n_colors = len(self.color_ranges)
         self.c_ij = ti.Vector.field(2, ti.i32, shape=self.n_constraints)
-        self.c_rest = ti.field(ti.f32, shape=self.n_constraints)
-        self.c_comp = ti.field(ti.f32, shape=self.n_constraints)
+        self.c_rest = ti.field(float, shape=self.n_constraints)
+        self.c_comp = ti.field(float, shape=self.n_constraints)
         self.c_type = ti.field(ti.i32, shape=self.n_constraints)
         self.c_ref = ti.field(ti.i32, shape=self.n_constraints)
         self.c_alive = ti.field(ti.i32, shape=self.n_constraints)
-        self.c_lambda = ti.field(ti.f32, shape=self.n_constraints)
-        self.c_tear = ti.field(ti.f32, shape=self.n_constraints)       # 0 = unbreakable
-        self.c_crack = ti.field(ti.f32, shape=self.n_constraints)
+        self.c_lambda = ti.field(float, shape=self.n_constraints)
+        self.c_tear = ti.field(float, shape=self.n_constraints)       # 0 = unbreakable
+        self.c_crack = ti.field(float, shape=self.n_constraints)
         self.c_tris = ti.Vector.field(2, ti.i32, shape=self.n_constraints)  # adjacent triangles of an edge
         self.c_break = ti.field(ti.i32, shape=self.n_constraints)
         self.c_ij.from_numpy(ij.astype(np.int32))
@@ -187,7 +187,7 @@ class ClothSolver:
         self.lra = []
         for verts, anchor, d0 in lra_by_anchor:
             fv = ti.field(ti.i32, shape=len(verts))
-            fd = ti.field(ti.f32, shape=len(verts))
+            fd = ti.field(float, shape=len(verts))
             fv.from_numpy(verts.astype(np.int32))
             fd.from_numpy(d0.astype(np.float32))
             self.lra.append((fv, anchor, fd, len(verts)))
@@ -217,7 +217,7 @@ class ClothSolver:
         return self.c_alive[e[0]] * self.c_alive[e[1]] * self.c_alive[e[2]]
 
     @ti.kernel
-    def _solve(self, inv_dt2: ti.f32):
+    def _solve(self, inv_dt2: float):
         """cloth_iterations Gauss-Seidel sweeps over the colours, then the long-range attachments."""
         w = self.world
         for _ in ti.static(range(w.params.cloth_iterations)):
@@ -275,7 +275,7 @@ class ClothSolver:
                 self.c_alive[c] = 0
 
     @ti.kernel
-    def _puncture(self, center: ti.math.vec3, radius: ti.f32):
+    def _puncture(self, center: ti.math.vec3, radius: float):
         w = self.world
         for c in range(self.n_constraints):
             if self.c_type[c] == STRETCH:

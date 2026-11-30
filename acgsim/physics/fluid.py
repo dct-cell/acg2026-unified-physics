@@ -73,10 +73,10 @@ class FluidSolver:
         self.adhesion = self.cohesion if prm.fluid_adhesion is None else float(prm.fluid_adhesion)
 
         cap = world.capacity
-        self.lam_s = ti.field(ti.f32, shape=cap)    # lc: lambda as seen by water neighbours
-        self.lam_a_s = ti.field(ti.f32, shape=cap)  # la: lambda as seen by solid neighbours
-        self.psi_s = ti.field(ti.f32, shape=cap)
-        self.omega_s = ti.Vector.field(3, ti.f32, shape=cap)
+        self.lam_s = ti.field(float, shape=cap)    # lc: lambda as seen by water neighbours
+        self.lam_a_s = ti.field(float, shape=cap)  # la: lambda as seen by solid neighbours
+        self.psi_s = ti.field(float, shape=cap)
+        self.omega_s = ti.Vector.field(3, float, shape=cap)
 
     # ------------------------------------------------------------------ SPH kernels
     @ti.func
@@ -116,7 +116,7 @@ class FluidSolver:
                 w.p[i] += w.dp[i]
 
     @ti.kernel
-    def _post_velocity(self, dt: ti.f32, xsph: ti.f32):
+    def _post_velocity(self, dt: float, xsph: float):
         """Vorticity confinement and XSPH viscosity on the velocities of this substep."""
         w = self.world
         for k in range(w.n_particles[None]):

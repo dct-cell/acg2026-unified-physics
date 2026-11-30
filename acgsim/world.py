@@ -125,23 +125,23 @@ class World:
         x0 = pad(xs, 3, np.float32)
 
         # ---- particle state (original order)
-        self.x = ti.Vector.field(3, ti.f32, shape=cap)
-        self.v = ti.Vector.field(3, ti.f32, shape=cap)
-        self.p = ti.Vector.field(3, ti.f32, shape=cap)
-        self.w = ti.field(ti.f32, shape=cap)
+        self.x = ti.Vector.field(3, float, shape=cap)
+        self.v = ti.Vector.field(3, float, shape=cap)
+        self.p = ti.Vector.field(3, float, shape=cap)
+        self.w = ti.field(float, shape=cap)
         self.phase = ti.field(ti.i32, shape=cap)
         self.group = ti.field(ti.i32, shape=cap)
-        self.rest = ti.Vector.field(3, ti.f32, shape=cap)
+        self.rest = ti.Vector.field(3, float, shape=cap)
         self.active = ti.field(ti.i32, shape=cap)
-        self.dp = ti.Vector.field(3, ti.f32, shape=cap)
+        self.dp = ti.Vector.field(3, float, shape=cap)
         self.dcount = ti.field(ti.i32, shape=cap)
         self.n_particles = ti.field(ti.i32, shape=())
         # ---- copies in cell order (filled by NeighborGrid.gather)
-        self.ps = ti.Vector.field(3, ti.f32, shape=cap)
-        self.xs = ti.Vector.field(3, ti.f32, shape=cap)
-        self.vs = ti.Vector.field(3, ti.f32, shape=cap)
-        self.rest_s = ti.Vector.field(3, ti.f32, shape=cap)
-        self.w_s = ti.field(ti.f32, shape=cap)
+        self.ps = ti.Vector.field(3, float, shape=cap)
+        self.xs = ti.Vector.field(3, float, shape=cap)
+        self.vs = ti.Vector.field(3, float, shape=cap)
+        self.rest_s = ti.Vector.field(3, float, shape=cap)
+        self.w_s = ti.field(float, shape=cap)
         self.phase_s = ti.field(ti.i32, shape=cap)
         self.group_s = ti.field(ti.i32, shape=cap)
 
@@ -158,9 +158,9 @@ class World:
         self.domain_hi = ti.math.vec3(*prm.domain_max)
         # ---- user attachments (interactive dragging): particle att_idx[k] is pulled to att_target[k]
         self.att_idx = ti.field(ti.i32, shape=MAX_ATTACHED)
-        self.att_target = ti.Vector.field(3, ti.f32, shape=MAX_ATTACHED)
+        self.att_target = ti.Vector.field(3, float, shape=MAX_ATTACHED)
         self.n_attached = 0
-        self.pick_t = ti.field(ti.f32, shape=())
+        self.pick_t = ti.field(float, shape=())
         self.pick_i = ti.field(ti.i32, shape=())
 
         # ---- solvers
@@ -184,7 +184,7 @@ class World:
         discs = [disc_offsets(em.radius, self.spacing) for em in scene.emitters]
         starts = np.cumsum([0] + [len(dsc) for dsc in discs])
         self._discs = [(int(a), len(dsc)) for a, dsc in zip(starts, discs)]  # (start, count) in emit_disc
-        self.emit_disc = ti.Vector.field(2, ti.f32, shape=max(1, int(starts[-1])))
+        self.emit_disc = ti.Vector.field(2, float, shape=max(1, int(starts[-1])))
         if discs:
             self.emit_disc.from_numpy(np.concatenate(discs).astype(np.float32))
         self._pin_targets = {}  # cloth index -> last uploaded pin positions
@@ -423,7 +423,7 @@ class World:
             self.p[i] += 0.5 * (self.att_target[k] - self.p[i])
 
     @ti.kernel
-    def _pick(self, o: ti.math.vec3, d: ti.math.vec3, radius: ti.f32, phase: ti.i32):
+    def _pick(self, o: ti.math.vec3, d: ti.math.vec3, radius: float, phase: ti.i32):
         self.pick_t[None] = 1e30
         self.pick_i[None] = -1
         for i in range(self.n_particles[None]):
@@ -447,7 +447,7 @@ class World:
                 self.x[i] = ti.Vector([pos[k, 0], pos[k, 1], pos[k, 2]])
 
     @ti.kernel
-    def _predict(self, dt: ti.f32, damping: ti.f32):
+    def _predict(self, dt: float, damping: float):
         damp = ti.exp(-damping * dt)
         for i in range(self.n_particles[None]):
             if self.w[i] > 0.0:
@@ -473,7 +473,7 @@ class World:
             self.rest_s[k] = self.rest[i]
 
     @ti.kernel
-    def _update_velocity(self, dt: ti.f32):
+    def _update_velocity(self, dt: float):
         for i in range(self.n_particles[None]):
             if self.w[i] > 0.0:
                 self.v[i] = (self.p[i] - self.x[i]) / dt
@@ -494,7 +494,7 @@ class World:
 
     @ti.kernel
     def _spawn_layer(self, start: ti.i32, m: ti.i32, first: ti.i32, c: ti.math.vec3, d: ti.math.vec3,
-                     u: ti.math.vec3, v: ti.math.vec3, speed: ti.f32, kick: ti.f32):
+                     u: ti.math.vec3, v: ti.math.vec3, speed: float, kick: float):
         """One emitter layer: jittered disc in the plane (u, v) at c, velocity along d plus a random kick."""
         for k in range(m):
             i = first + k

@@ -14,7 +14,7 @@ BODY_COLORS = [(0.95, 0.78, 0.2), (0.85, 0.35, 0.2), (0.3, 0.7, 0.4), (0.6, 0.6,
 class WorldView:
     def __init__(self, world):
         self.world = world
-        self.colors = ti.Vector.field(3, ti.f32, shape=world.capacity)
+        self.colors = ti.Vector.field(3, float, shape=world.capacity)
         self.fluid_start = sum(len(c.vertices) for c in world.scene.cloths) + \
             sum(len(b.local_points) for b in world.scene.rigids)
 
@@ -25,8 +25,8 @@ class WorldView:
             self.n_cloth_verts = sum(nv for _, nv, _, _ in ranges)
             tris = world.cloth.triangles - self.cloth_first
             self.n_cloth_tris = len(tris)
-            self.cv = ti.Vector.field(3, ti.f32, shape=self.n_cloth_verts)
-            self.cn = ti.Vector.field(3, ti.f32, shape=self.n_cloth_verts)
+            self.cv = ti.Vector.field(3, float, shape=self.n_cloth_verts)
+            self.cn = ti.Vector.field(3, float, shape=self.n_cloth_verts)
             self.ct = ti.Vector.field(3, ti.i32, shape=len(tris))
             self.ci = ti.field(ti.i32, shape=3 * len(tris))
             self.ct.from_numpy(tris.astype(np.int32))
@@ -40,10 +40,10 @@ class WorldView:
             owner = np.concatenate([np.full(len(b.mesh_vertices), k) for k, b in enumerate(bodies)]).astype(np.int32)
             colors = np.asarray([BODY_COLORS[k % len(BODY_COLORS)] for k in owner], np.float32)
             self.n_body_verts = len(verts)
-            self.bq = ti.Vector.field(3, ti.f32, shape=len(verts))     # body-frame vertices
-            self.bv = ti.Vector.field(3, ti.f32, shape=len(verts))     # world-space vertices
+            self.bq = ti.Vector.field(3, float, shape=len(verts))     # body-frame vertices
+            self.bv = ti.Vector.field(3, float, shape=len(verts))     # world-space vertices
             self.bowner = ti.field(ti.i32, shape=len(verts))
-            self.bcolor = ti.Vector.field(3, ti.f32, shape=len(verts))
+            self.bcolor = ti.Vector.field(3, float, shape=len(verts))
             self.bi = ti.field(ti.i32, shape=tris.size)
             self.bq.from_numpy(verts)
             self.bowner.from_numpy(owner)

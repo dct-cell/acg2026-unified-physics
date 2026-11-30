@@ -25,10 +25,10 @@ class ColliderShapes:
         self.count = len(colliders)
         n = max(1, self.count)
         self.kind = ti.field(ti.i32, shape=n)
-        self.a = ti.Vector.field(3, ti.f32, shape=n)
-        self.b = ti.Vector.field(3, ti.f32, shape=n)
-        self.fric = ti.field(ti.f32, shape=n)
-        self.thick = ti.field(ti.f32, shape=n)
+        self.a = ti.Vector.field(3, float, shape=n)
+        self.b = ti.Vector.field(3, float, shape=n)
+        self.fric = ti.field(float, shape=n)
+        self.thick = ti.field(float, shape=n)
         for idx, c in enumerate(colliders):
             self.kind[idx] = c.kind
             self.a[idx] = c.a

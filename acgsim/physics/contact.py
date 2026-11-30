@@ -51,7 +51,7 @@ class ContactSolver:
             self._contacts(k, skip_shell_pairs)
         for i in range(w.n_particles[None]):
             if w.dcount[i] > 0:
-                w.p[i] += self.sor * w.dp[i] / ti.cast(w.dcount[i], ti.f32)
+                w.p[i] += self.sor * w.dp[i] / ti.cast(w.dcount[i], float)
 
     @ti.func
     def _contacts(self, k, skip_shell_pairs: ti.template()):

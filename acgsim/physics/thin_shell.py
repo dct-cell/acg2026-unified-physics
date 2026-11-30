@@ -60,9 +60,9 @@ class ShellContact:
         self.tri.from_numpy(tris.astype(np.int32))
         self.ring_start.from_numpy(start.astype(np.int32))
         self.ring.from_numpy(order.astype(np.int32))
-        self.cdp = ti.Vector.field(3, ti.f32, shape=self.n_verts)
+        self.cdp = ti.Vector.field(3, float, shape=self.n_verts)
         self.ccnt = ti.field(ti.i32, shape=self.n_verts)
-        self.wet = ti.field(ti.f32, shape=self.n_verts)
+        self.wet = ti.field(float, shape=self.n_verts)
 
     def dry(self, dt: float):
         self._dry(math.exp(-self.dry_rate * dt))
@@ -84,7 +84,7 @@ class ShellContact:
                 w.p[i] += w.dp[i]
         for v in range(self.n_verts):
             if self.ccnt[v] > 0:
-                w.p[self.first + v] += self.cdp[v] / ti.cast(self.ccnt[v], ti.f32)
+                w.p[self.first + v] += self.cdp[v] / ti.cast(self.ccnt[v], float)
 
     @ti.func
     def _collide(self, k):
@@ -185,6 +185,6 @@ class ShellContact:
         return res
 
     @ti.kernel
-    def _dry(self, factor: ti.f32):
+    def _dry(self, factor: float):
         for v in range(self.n_verts):
             self.wet[v] *= factor

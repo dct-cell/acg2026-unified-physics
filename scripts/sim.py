@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--out", type=str, default=None, help="export frames (npz) to this directory")
     ap.add_argument("--snap", type=int, default=0, help="save a GGUI snapshot every N frames")
     ap.add_argument("--arch", default="gpu")
+    ap.add_argument("--precision", default="f32", choices=["f32", "f64"],
+                    help="f64 for fine, high-frame-rate runs on CUDA (see acgsim/ti_setup.py); Metal is f32 only")
     ap.add_argument("--cpu-threads", type=int, default=0)
     ap.add_argument("--set", nargs="*", default=[], help="scene build kwargs, e.g. radius=0.004")
     ap.add_argument("--export", default=None, help="frames to write, start:stop:step[,...] (default: all)")
@@ -42,7 +44,7 @@ def main():
 
     from acgsim import ti_setup
 
-    ti_setup.init(args.arch, args.cpu_threads)
+    ti_setup.init(args.arch, args.cpu_threads, precision=args.precision)
     from acgsim.world import World
 
     kwargs = {}

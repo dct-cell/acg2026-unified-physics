@@ -54,12 +54,12 @@ class AnisotropicReconstructor:
         self.norm = 105.0 / (32.0 * math.pi)
         self.volume = self.spacing ** 3
 
-        self.x = ti.Vector.field(3, ti.f32, shape=capacity)
-        self.xbar = ti.Vector.field(3, ti.f32, shape=capacity)
-        self.G = ti.Matrix.field(3, 3, ti.f32, shape=capacity)
-        self.detG = ti.field(ti.f32, shape=capacity)
-        self.extent = ti.field(ti.f32, shape=capacity)
-        self.phi = ti.field(ti.f32, shape=max_voxels)
+        self.x = ti.Vector.field(3, float, shape=capacity)
+        self.xbar = ti.Vector.field(3, float, shape=capacity)
+        self.G = ti.Matrix.field(3, 3, float, shape=capacity)
+        self.detG = ti.field(float, shape=capacity)
+        self.extent = ti.field(float, shape=capacity)
+        self.phi = ti.field(float, shape=max_voxels)
         self.grid = NeighborGrid(capacity, self.R)
         self.n = 0
 
@@ -152,7 +152,7 @@ class AnisotropicReconstructor:
                         mean += wt * self.x[j]
                         cnt += 1
             mean /= wsum
-            cov = ti.Matrix.zero(ti.f32, 3, 3)
+            cov = ti.Matrix.zero(float, 3, 3)
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                 bk = g.bucket(c + off)
                 for k in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
@@ -166,7 +166,7 @@ class AnisotropicReconstructor:
             self.xbar[i] = (1.0 - self.lam) * xi + self.lam * mean
 
             sig = ti.Vector([1.0, 1.0, 1.0])
-            Q = ti.Matrix.identity(ti.f32, 3)
+            Q = ti.Matrix.identity(float, 3)
             if aniso == 1 and cnt > self.n_eps:
                 U, S, V = ti.svd(cov)
                 s0 = ti.sqrt(ti.max(ti.abs(S[0, 0]), 1e-20))
@@ -193,7 +193,7 @@ class AnisotropicReconstructor:
             self.phi[k] = 0.0
 
     @ti.kernel
-    def _splat(self, n: ti.i32, lo: ti.math.vec3, dx: ti.f32, nx: ti.i32, ny: ti.i32, nz: ti.i32):
+    def _splat(self, n: ti.i32, lo: ti.math.vec3, dx: float, nx: ti.i32, ny: ti.i32, nz: ti.i32):
         for i in range(n):
             c = self.xbar[i]
             G = self.G[i]
