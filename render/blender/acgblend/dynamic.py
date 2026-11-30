@@ -9,7 +9,8 @@ from acgsim.export import load_frame, read_ply
 from .common import link, set_geometry
 from .materials import (bubble_material, cloth_material, foam_material, principled, speed_material, spray_material,
                         water_material)
-from .set_dressing import POST_SIDE, import_model, post_positions, rope_curve, rope_material
+from .layout import POST_SIDE, post_positions
+from .set_dressing import import_model, rope_curve, rope_material
 
 
 class WaterView:

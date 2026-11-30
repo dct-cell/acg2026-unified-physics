@@ -75,8 +75,8 @@ def add_translucency(mat, color, amount):
     else:
         nt.links.new(color, trans.inputs["Color"])
     mix = nt.nodes.new("ShaderNodeMixShader")
-    if isinstance(amount, float):
-        mix.inputs["Fac"].default_value = amount
+    if isinstance(amount, (int, float)):
+        mix.inputs["Fac"].default_value = float(amount)
     else:
         nt.links.new(amount, mix.inputs["Fac"])
     nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])

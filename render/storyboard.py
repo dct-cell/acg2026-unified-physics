@@ -17,6 +17,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from render.blender.acgblend.layout import post_positions  # noqa: E402
 from render.blender.acgblend.settings import resolve  # noqa: E402
 from acgsim.config import parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
@@ -60,7 +61,7 @@ def scenery(meta, cfg):
             ring = np.stack([np.cos(phi), np.sin(phi), 0 * phi], 1)
             lines += [a + ring * r0, a + ring * r1 + (0, 0, h)]
             lines += [np.stack([a + ring[k] * r0, a + ring[k] * r1 + (0, 0, h)]) for k in range(0, 72, 9)]
-    for x, y, h in cfg.get("posts") or []:
+    for x, y, h in post_positions(cfg):
         lines.append(np.array([[x, y, 0.0], [x, y, h]]))
     for s in cfg.get("strings") or []:
         lines.append(np.array([s["bottom"], s["top"]]))
