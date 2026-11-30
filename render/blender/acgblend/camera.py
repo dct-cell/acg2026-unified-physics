@@ -44,3 +44,18 @@ class CameraRig:
         self.obj.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
         self.obj.data.lens = a["lens"] + (b["lens"] - a["lens"]) * t
         self.obj.data.dof.focus_distance = (tgt - loc).length
+
+    def keyframe(self, frames):
+        """Motion blur: the poses at these scene frames become linear keyframes."""
+        self.obj.animation_data_clear()
+        self.obj.data.animation_data_clear()
+        for f in frames:
+            self.pose(f)
+            self.obj.keyframe_insert("location", frame=f)
+            self.obj.keyframe_insert("rotation_euler", frame=f)
+            self.obj.data.keyframe_insert("lens", frame=f)
+            self.obj.data.dof.keyframe_insert("focus_distance", frame=f)
+        for idb in (self.obj, self.obj.data):
+            for fc in idb.animation_data.action.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"

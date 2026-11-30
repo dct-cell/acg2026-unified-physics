@@ -84,7 +84,9 @@ def dump_scene(path):
     cy = sc.cycles
     out = {
         "render": {k: _plain(getattr(sc.render, k)) for k in ("engine", "resolution_x", "resolution_y", "fps",
-                                                               "use_persistent_data", "film_transparent")},
+                                                               "use_persistent_data", "film_transparent",
+                                                               "use_motion_blur", "motion_blur_shutter")},
+        "frame": sc.frame_current,
         "cycles": {p.identifier: _plain(getattr(cy, p.identifier)) for p in cy.bl_rna.properties
                    if p.type in {"BOOLEAN", "INT", "FLOAT", "ENUM"} and p.identifier != "rna_type"},
         "view": {k: _plain(getattr(sc.view_settings, k)) for k in ("view_transform", "look", "exposure", "gamma")},

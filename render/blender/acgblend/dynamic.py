@@ -25,6 +25,8 @@ class WaterView:
         if ply.exists():
             m = read_ply(ply)
             set_geometry(self.obj.data, m["vertices"], m["faces"], m.get("normals"))
+            if "velocity" in m and len(m["vertices"]):
+                set_velocity(self.obj.data, m["velocity"])
 
 
 class ClothView:
@@ -63,6 +65,8 @@ class ClothView:
             self.mesh.vertices.foreach_set("co", np.ascontiguousarray(x, np.float32).ravel())
         if f"cloth{self.ci}_wet" in fr:
             self.mesh.attributes["wet"].data.foreach_set("value", np.ascontiguousarray(fr[f"cloth{self.ci}_wet"]))
+        if f"cloth{self.ci}_v" in fr:
+            set_velocity(self.mesh, fr[f"cloth{self.ci}_v"])
         self.mesh.update()
 
 
@@ -89,9 +93,27 @@ class RigidViews:
 
     def update(self, fr):
         for bi, body in enumerate(self.bodies):
-            m = Matrix(fr["rigid_R"][bi].tolist()).to_4x4()
-            m.translation = Vector(fr["rigid_com"][bi].tolist())
-            body.matrix_world = m
+            body.matrix_world = self.pose(fr, bi)
+
+    @staticmethod
+    def pose(fr, bi):
+        m = Matrix(fr["rigid_R"][bi].tolist()).to_4x4()
+        m.translation = Vector(fr["rigid_com"][bi].tolist())
+        return m
+
+    def keyframe(self, poses):
+        """Motion blur: [(scene frame, frame data)] become linear keyframes of every body."""
+        for bi, body in enumerate(self.bodies):
+            body.animation_data_clear()
+            body.rotation_mode = "QUATERNION"
+            for frame, fr in poses:
+                loc, rot, _ = self.pose(fr, bi).decompose()
+                body.location, body.rotation_quaternion = loc, rot
+                body.keyframe_insert("location", frame=frame)
+                body.keyframe_insert("rotation_quaternion", frame=frame)
+            for fc in body.animation_data.action.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"
 
 
 def points_object(name, material, scale):
@@ -120,6 +142,12 @@ def points_object(name, material, scale):
     links.new(set_mat.outputs["Geometry"], g_out.inputs["Geometry"])
     obj.modifiers.new("Points", "NODES").node_group = ng
     return obj
+
+
+def set_velocity(mesh, velocity):
+    """Per-vertex velocity (m/s) in the attribute Cycles reads for motion blur of deforming geometry."""
+    attr = mesh.attributes.get("velocity") or mesh.attributes.new("velocity", "FLOAT_VECTOR", "POINT")
+    attr.data.foreach_set("vector", np.ascontiguousarray(velocity, np.float32).ravel())
 
 
 def set_points(mesh, x, size, velocity):

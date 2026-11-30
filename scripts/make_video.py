@@ -75,7 +75,8 @@ def render(args, frames, pool):
         if not mine:
             continue
         cmd = [BLENDER, "-b", "--factory-startup", "-P", ROOT / "render/blender/render.py", "--",
-               "--sim", args.sim, "--frames", ",".join(str(f) for f in mine), "--samples", args.samples,
+               "--sim", args.sim, "--frames", ",".join(str(f) for f in mine), "--timeline", args.timeline,
+               "--samples", args.samples,
                "--res", *args.res, "--out", args.out, "--device", args.device, "--skip-existing"]
         cmd += ["--look", *args.look] if args.look else []
         cmd += ["--set", *args.set] if args.set else []

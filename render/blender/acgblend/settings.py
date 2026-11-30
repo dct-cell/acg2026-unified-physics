@@ -44,6 +44,8 @@ DEFAULTS = {
     "material_overrides": [],         # [{"match": material name prefix, "hue_shift": degrees,
                                       #   "saturation", "value", "roughness", "coat", "coat_roughness"}]
                                       # adjustments of imported glTF materials (a rubber duck's colour)
+    "motion_blur": {"enabled": False,  # water, cloth and whitewater by their velocities, bodies and camera
+                    "shutter": 0.5},  # by keyframes; open for this share of the time between video frames
     "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
                "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
     "surface": {"dir": "mesh",        # water surface: <sim>/<dir>/fluid_NNNNN.ply, made by render/reconstruct.py
@@ -123,6 +125,8 @@ def parse_args(argv=None):
     ap = argparse.ArgumentParser(prog="render.py")
     ap.add_argument("--sim", required=True)
     ap.add_argument("--frames", default="0:1:1", help="start:stop:step[,start:stop:step...] (python ranges)")
+    ap.add_argument("--timeline", default=None, help="the whole video's frames (default: --frames); with motion "
+                    "blur, the shutter of a frame is a share of the time to the next video frame")
     ap.add_argument("--samples", type=int, default=128)
     ap.add_argument("--res", type=int, nargs=2, default=(1920, 1080))
     ap.add_argument("--out", default=None)

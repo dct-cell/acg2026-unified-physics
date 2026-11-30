@@ -47,6 +47,21 @@ def cloth_rest_positions(meta, files):
     return [first[f"cloth{ci}_x"] for ci in range(len(meta["cloths"]))]
 
 
+def video_step(timeline, frame):
+    """Simulation frames between this video frame and the next one (the previous one at the end)."""
+    k = timeline.index(frame) if frame in timeline else -1
+    if 0 <= k < len(timeline) - 1:
+        return abs(timeline[k + 1] - frame)
+    return abs(frame - timeline[k - 1]) if k > 0 else 1
+
+
+def neighbours(files, frame):
+    """This frame and the exported frames right before and after it (for keyframed motion)."""
+    before = [f for f in files if f < frame]
+    after = [f for f in files if f > frame]
+    return ([max(before)] if before else []) + [frame] + ([min(after)] if after else [])
+
+
 def main():
     args = parse_args()
     sim = Path(args.sim)
@@ -82,6 +97,14 @@ def main():
     if cfg["water"]["shadows"] == "caustics":
         setup_caustics(water.obj)
 
+    blur = cfg["motion_blur"]["enabled"]
+    timeline = parse_frames(args.timeline) if args.timeline else None  # None: every frame is one step
+    if blur:
+        sc = bpy.context.scene
+        sc.render.use_motion_blur = True
+        sc.render.motion_blur_position = "CENTER"
+        sc.render.fps, sc.render.fps_base = int(round(meta["fps"])), 1.0  # one scene frame = one sim frame
+
     for fi in wanted:
         target = out_dir / f"{fi:05d}.png"
         if args.skip_existing and not args.force and target.exists():
@@ -95,6 +118,13 @@ def main():
         bodies.update(fr)
         wet.update(fi, float(fr["time"]))
         camera.pose(fi)
+        if blur:
+            step = video_step(timeline, fi) if timeline else 1
+            bpy.context.scene.render.motion_blur_shutter = cfg["motion_blur"]["shutter"] * step
+            near = neighbours(files, fi)
+            bodies.keyframe([(f, fr if f == fi else load_frame(files[f])) for f in near])
+            camera.keyframe(near)
+            bpy.context.scene.frame_set(fi)
         bpy.context.scene.cycles.seed = fi if cfg["cycles"]["animated_seed"] else 0
         if args.dump_scene:
             dump_scene(args.dump_scene)

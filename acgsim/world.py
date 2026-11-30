@@ -538,6 +538,7 @@ class World:
             first = self.cloth.cloth_ranges[0][0]
             for ci, (voff, nv, toff, nt) in enumerate(self.cloth.cloth_ranges):
                 out[f"cloth{ci}_x"] = x[voff:voff + nv].astype(np.float32)
+                out[f"cloth{ci}_v"] = v[voff:voff + nv].astype(np.float16)
                 out[f"cloth{ci}_alive"] = alive[toff:toff + nt]
                 if wet is not None:
                     out[f"cloth{ci}_wet"] = wet[voff - first:voff - first + nv].astype(np.float32)
