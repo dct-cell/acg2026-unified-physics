@@ -4,7 +4,8 @@
 #   export BLENDER=/user/ltz3703/tools/blender-4.2.23-linux-x64/blender
 #   bash experiments/r0.sh
 #
-# 1. capacity: time, GPU memory and frame size at the target resolutions (40 frames each)
+# 1. capacity: time, GPU memory and frame size at the target resolutions (40 frames each), and the
+#    water surface of the last exported frame of each: reconstruction time and PLY size
 # 2. looks: A/B of the render fixes on the existing simulations out/balloon (r = 1.5 mm, tub)
 #    and out/backyard_hr (r = 3 mm)
 # Everything to look at ends up in renders/ab/r0 (a few MB): copy that folder back.
@@ -12,6 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=.venv/bin/python
 OUT=renders/ab/r0
+$PY scripts/fetch_assets.py --check || exit 1  # the scenes' props, skies and textures must be there
 mkdir -p "$OUT/capacity"
 { date; hostname; nvidia-smi --query-gpu=index,name,memory.total,memory.used --format=csv; free -g; df -h . /tmp; nproc; } \
     > "$OUT/system.txt" 2>&1
@@ -38,6 +40,22 @@ kill "$monitor" 2>/dev/null || true
 grep -h "done:" "$OUT"/capacity/*.log > "$OUT/capacity/summary.txt" || true
 for d in out/r0_*; do echo "$d $(du -sh "$d/frames" | cut -f1)"; done > "$OUT/capacity/export_size.txt"
 [ $status -eq 0 ] || echo "a capacity run failed, see $OUT/capacity/*.log"
+
+# the water surface of each run's last exported frame, with the scene's surface settings (as for a video)
+pids=()
+gpu=0
+for d in out/r0_*; do
+    last=$(ls "$d"/frames/*.npz 2>/dev/null | sort | tail -1 || true)
+    [ -n "$last" ] || continue  # the run failed before it exported anything
+    CUDA_VISIBLE_DEVICES=$gpu $PY render/reconstruct.py "$d" --frames "$((10#$(basename "$last" .npz)))" \
+        --out mesh_r0 --scene-surface --force > "$OUT/capacity/recon_${d#out/r0_}.log" 2>&1 &
+    pids+=($!)
+    gpu=$(( (gpu + 1) % 8 ))
+done
+for p in "${pids[@]}"; do wait "$p" || echo "a reconstruction failed, see $OUT/capacity/recon_*.log"; done
+for d in out/r0_*; do
+    echo "$d: $(grep -h '\[recon\]' "$OUT/capacity/recon_${d#out/r0_}.log" | tail -1)  PLY $(du -h "$d"/mesh_r0/*.ply | cut -f1)"
+done > "$OUT/capacity/recon_summary.txt"
 
 $PY scripts/abtest.py experiments/r0_looks.json --gpus 8
 mkdir -p "$OUT/looks"

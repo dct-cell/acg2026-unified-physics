@@ -1,8 +1,10 @@
 """Download the CC0 assets used by the renders from Poly Haven (polyhaven.com, all CC0).
 
-    python scripts/fetch_assets.py
+    python scripts/fetch_assets.py           download what is missing
+    python scripts/fetch_assets.py --check   only list what is missing (no network; exit 1 if any)
 
-Files land in assets/{hdri,textures,models}/ (git-ignored; re-run to restore them).
+Files land in assets/{hdri,textures,models}/ (git-ignored; re-run to restore them). The dart is made
+by scripts/make_dart.py; the optional sound recordings are listed by audio/library.py.
 """
 
 import json
@@ -50,7 +52,33 @@ def download(url, dst: Path):
     print(f"  fetched {dst.relative_to(ROOT)} ({dst.stat().st_size / 1e6:.1f} MB)")
 
 
+def missing():
+    """Asset files the scenes need that are not on disk (glTF models with every buffer and image)."""
+    out = [f"hdri {n}" for n, res in HDRIS.items() if not (ROOT / "assets/hdri" / f"{n}_{res}.hdr").exists()]
+    out += [f"texture {n}" for n in TEXTURES if not list((ROOT / "assets/textures" / n).glob("diffuse.*"))]
+    for name in MODELS:
+        gltf = ROOT / "assets/models" / name / f"{name}.gltf"
+        if not gltf.exists():
+            out.append(f"model {name}")
+            continue
+        g = json.loads(gltf.read_text())
+        uris = [b["uri"] for b in g.get("buffers", []) if "uri" in b] + [i["uri"] for i in g.get("images", []) if "uri" in i]
+        out += [f"model {name}: {u}" for u in uris if not (gltf.parent / u).exists()]
+    if not (ROOT / "assets/models/dart/dart.glb").exists():
+        out.append("model dart (python scripts/make_dart.py)")
+    return out
+
+
 def main():
+    if "--check" in sys.argv[1:]:
+        gone = missing()
+        for item in gone:
+            print(f"missing: {item}")
+        if gone:
+            print("download them with: python scripts/fetch_assets.py")
+            return 1
+        print("all assets are there")
+        return 0
     for name, res in HDRIS.items():
         info = get_json(API + name)["hdri"][res]["hdr"]
         download(info["url"], ROOT / "assets/hdri" / f"{name}_{res}.hdr")

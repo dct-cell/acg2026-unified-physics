@@ -482,6 +482,8 @@ def main():
                     help="activity (m/s) below which water is calm, above which it is not smoothed")
     ap.add_argument("--droplets", type=int, default=0, help="particles with fewer neighbours become droplets")
     ap.add_argument("--max-voxels", type=int, default=MAX_VOXELS)
+    ap.add_argument("--scene-surface", action="store_true",
+                    help="take every surface parameter from the scene's render settings, as make_video.py does")
     ap.add_argument("--skip-existing", action="store_true")
     ap.add_argument("--force", action="store_true", help="write into a directory made with other parameters")
     ap.add_argument("--arch", default="gpu")
@@ -494,6 +496,12 @@ def main():
     sim = Path(args.sim_dir)
     meta = load_meta(sim)
     files = frame_files(sim)
+    if args.scene_surface:
+        from render.blender.acgblend.settings import resolve
+
+        for key, value in resolve(meta.get("render", {}))["surface"].items():
+            if key != "dir":
+                setattr(args, key, value)
     if args.frames:
         files = {f: files[f] for f in parse_frames(args.frames) if f in files}
     out = sim / args.out

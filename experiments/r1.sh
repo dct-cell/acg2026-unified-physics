@@ -13,6 +13,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 PY=.venv/bin/python
 OUT=renders/ab/r1
+$PY scripts/fetch_assets.py --check || exit 1  # the scenes' props, skies and textures must be there
 mkdir -p "$OUT"
 pids=()
 bg() {  # gpu log command...
