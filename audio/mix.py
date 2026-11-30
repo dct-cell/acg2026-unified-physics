@@ -228,6 +228,23 @@ class Score:
         hit = self.lib.hit(key, self.rng)
         return None if hit is None else varispeed(hit, SR / pitch)
 
+    def creak(self, pitch):
+        """The loudest 0.4 s of the rope recording (a rope creaking as it gives), or None."""
+        bed = self.lib.bed("creak")
+        if bed is None:
+            return None
+        mono = bed.mean(1)
+        n = int(0.4 * SR)
+        if len(mono) <= n:
+            return None
+        energy = np.convolve(mono ** 2, np.ones(n), mode="valid")
+        start = int(np.argmax(energy))
+        seg = mono[start:start + n].copy()
+        fade = int(0.02 * SR)
+        seg[:fade] *= np.linspace(0.0, 1.0, fade)
+        seg[-fade:] *= np.linspace(1.0, 0.0, fade)
+        return varispeed(synth.peak1(seg), SR / pitch)
+
     def shot(self, track):
         """Every kind of event this shot shows, into its track."""
         for kind, render in (("impacts", self._impacts), ("pour", self._pour), ("bubbles", self._bubbles),
@@ -293,7 +310,8 @@ class Score:
             track.add(sound, when, e["x"], e["t"], gain)
 
     def _moments(self, track):
-        """The pop, the snap-back, a corner slipping and its ring hitting the deck."""
+        """The pop, the snap-back, a corner slipping (the rope recording's creak) and its ring hitting the
+        deck."""
         for events, kind, key, make in (("tears", "pop", "pop", synth.pop), ("snaps", "snap", "snap", synth.snap),
                                         ("slips", "slip", None, synth.slip), ("clinks", "clink", "ring", None)):
             if kind not in self.kinds:
@@ -303,7 +321,7 @@ class Score:
                 if spot is None:
                     continue
                 when, pitch = spot
-                sound = self.recording(key, pitch) if key else None
+                sound = self.recording(key, pitch) if key else self.creak(pitch) if kind == "slip" else None
                 if sound is None:
                     sound = make(SR / pitch, self.rng) if make else synth.knock(SR / pitch, "metal", self.rng)
                 track.add(sound, when, e["x"], e["t"], self.level[kind])
