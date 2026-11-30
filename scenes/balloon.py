@@ -180,8 +180,8 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
         ],
         shots=SHOTS,
         sun={"elevation": 42.0},  # a low sun would leave the water in the tub in the shadow of its wall
-        cloth={"style": "latex", "color": (0.42, 0.0, 0.004), "roughness": 0.3, "translucency": 0.25,
-               "thickness": 0.0006},
+        cloth={"style": "latex", "color": (0.24, 0.0, 0.003), "stretched_color": (0.42, 0.0, 0.004),
+               "roughness": 0.3, "translucency": 0.25, "thickness": 0.0006},  # relaxed rubber 0.6 mm thick
         strings=[{"bottom": knot_top.tolist(), "top": (knot_top + [0.0, 0.0, 1.5]).tolist(), "radius": 0.0011,
                   "knot": 0.006}],
         props=[{"path": str(TUB_MODEL.relative_to(ROOT)), "matrix": np.eye(4).tolist()}],

@@ -1,8 +1,9 @@
 """Hero scene "backyard": a watering can fills a hammock, rubber ducks drop in, a rope slips.
 
 Time line (seconds)
-  0.0 - 0.8   the four posts pull the canvas corners inwards: the flat sheet droops into a hammock
-  0.4 - 6.0   the watering can is tipped, pours (from ~0.7 s), is tipped further as it empties and
+  0.0 - 0.7   pre-roll (damped, before the first shot): the flat sheet's corners are drawn in to the
+              posts and it droops into a hammock
+  0.6 - 6.0   the watering can is tipped, pours (from ~0.9 s), is tipped further as it empties and
               set back; the water's weight stretches the canvas                    (fluid <-> cloth)
   2.4, 3.1, 3.8   rubber ducks are dropped in, splash and float                    (rigid <-> fluid)
   6.6         the front-right corner slips off its post: the hammock tips, the water cascades
@@ -41,7 +42,7 @@ ROSE = [(-1.0, -1.0, -1.0), (1.0, -0.25, 1.0)]  # a box around the rose
 # hammock at LANDING.
 YAW = -35.0                                     # the spout points to -x, -y (front left)
 READY_TILT, FLOW_TILT, POUR_TILT, EMPTY_TILT = 20.0, 50.0, 70.0, 82.0  # degrees, spout down
-TILT_IN, TILT_OUT = (0.4, 0.9), (5.4, 6.0)      # seconds
+TILT_IN, TILT_OUT = (0.6, 1.1), (5.4, 6.0)      # seconds
 FLOW_SPEED = 1.7                                # m/s
 SPOUT_HEIGHT = 1.0                              # m, the end of the spout at POUR_TILT
 LANDING = (-0.12, -0.02, 0.38)                  # m
@@ -96,9 +97,9 @@ class WateringCan:
 # The clip (make_video.py --shots): 60 frames per second, so every second frame played at 30 fps is
 # real time and every frame 2x slow motion. Ducks land at ~2.9, 3.6 and 4.3 s, the corner slips at 6.6 s.
 SHOTS = [
-    {"name": "opening", "frames": "0:160:2", "transition": "cut",  # the sheet droops, the can starts pouring
+    {"name": "opening", "frames": "42:160:2", "transition": "cut",  # the hammock hangs, the can is tipped
      "camera": {"mode": "keys", "keys": [
-         {"frame": 0, "location": (-0.55, -2.90, 1.30), "target": (0.0, 0.0, 0.60), "lens": 40.0},
+         {"frame": 42, "location": (-0.55, -2.90, 1.30), "target": (0.0, 0.0, 0.60), "lens": 40.0},
          {"frame": 160, "location": (-0.42, -2.45, 1.15), "target": (0.0, 0.0, 0.68), "lens": 42.0}]}},
     {"name": "ducks", "frames": "160:272:1", "transition": "cut",  # 2x: three ducks splash into the hammock
      "camera": {"mode": "static", "location": (-0.50, -1.30, 1.05), "target": (0.0, 0.0, 0.45), "lens": 50.0,
@@ -129,6 +130,8 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Sce
         fluid_wall_friction=0.08,
         fluid_cohesion=0.15,
         xsph=48.0,
+        settle_time=0.7,     # the pre-roll: the hammock comes to rest before the first shot
+        settle_damping=6.0,
     )
     sc = Scene(prm, name="backyard")
     d = 2.0 * radius
@@ -141,8 +144,7 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Sce
     c1 = c0 * np.array([CORNER_PULL, CORNER_PULL, 1.0])
 
     def pins(t, c0=c0, c1=c1):
-        a = min(max(t / 0.8, 0.0), 1.0)
-        a = a * a * (3 - 2 * a)  # smoothstep
+        a = smoothstep(t / 0.5)
         return (1 - a) * c0 + a * c1
 
     sc.add_cloth(Cloth(verts, tris, areal_density=0.35, stretch_compliance=2e-4, bend_compliance=1.0,
@@ -173,6 +175,7 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Sce
         ],
         shots=SHOTS,
         posts=[[float(x), float(y), POST_HEIGHT] for x, y, _ in c1],
+        rigging={"offset": 0.08, "rope": 0.0055, "ring": 0.022},
         props=[{"path": str(CAN.relative_to(ROOT)), "matrix": can.matrix(0.0).tolist(), "remove": ROSE,
                 "keys": [{"time": round(float(t), 4), "matrix": np.round(can.matrix(t), 5).tolist()}
                          for t in np.arange(TILT_IN[0], TILT_OUT[1] + 1e-6, 1.0 / prm.fps)]}],

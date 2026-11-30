@@ -558,7 +558,8 @@ class World:
             "substeps": self.params.substeps,
             "domain": {"min": list(self.params.domain_min), "max": list(self.params.domain_max)},
             "cloths": [{"name": c.name, "triangles": np.asarray(c.triangles).tolist(), "vertices": coords(c.vertices),
-                        "pre_tension": c.pre_tension} for c in self.scene.cloths],
+                        "pre_tension": c.pre_tension, "pinned": np.asarray(c.pinned).tolist()}
+                       for c in self.scene.cloths],
             "rigids": [],
             "colliders": [{"name": c.name, "kind": c.kind, "a": list(c.a), "b": list(c.b), "friction": c.friction,
                            "thickness": c.thickness} for c in self.scene.colliders],

@@ -65,7 +65,8 @@ def textured(name, tex_dir, uv_scale=1.0, tint=None, roughness=None, box=False):
 
 
 def add_translucency(mat, color, amount):
-    """Mix a translucent lobe into the material's BSDF: thin sheets glow when lit from behind."""
+    """Mix a translucent lobe into the material's BSDF: thin sheets glow when lit from behind. Colour
+    and amount are values or node sockets."""
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
     trans = nt.nodes.new("ShaderNodeBsdfTranslucent")
@@ -74,7 +75,10 @@ def add_translucency(mat, color, amount):
     else:
         nt.links.new(color, trans.inputs["Color"])
     mix = nt.nodes.new("ShaderNodeMixShader")
-    mix.inputs["Fac"].default_value = amount
+    if isinstance(amount, float):
+        mix.inputs["Fac"].default_value = amount
+    else:
+        nt.links.new(amount, mix.inputs["Fac"])
     nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
     nt.links.new(trans.outputs["BSDF"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], nt.nodes["Material Output"].inputs["Surface"])
@@ -87,10 +91,38 @@ def cloth_material(c):
 
 
 def latex_material(c):
-    """Stretched rubber: saturated, glossy (clear coat) and slightly translucent."""
+    """Rubber: saturated, glossy (clear coat) and translucent. With "stretched_color" it follows the
+    local area stretch (the "stretch" attribute of the cloth, 1 relaxed, 4 for an inflated balloon):
+    stretched thin it takes that lighter colour and lets light through ("translucency"), relaxed it
+    is thicker, deeper ("color") and nearly opaque. Rubber keeps its volume, so the thickness goes
+    as 1 / stretch and the transmitted share as translucency^(4 / stretch) (Beer-Lambert)."""
     mat = principled("Latex", color=c["color"], roughness=c["roughness"] or 0.35,
                      **{"Coat Weight": 0.5, "Coat Roughness": 0.08})
-    add_translucency(mat, tuple(c["color"]), c["translucency"])
+    if not c["stretched_color"]:
+        add_translucency(mat, tuple(c["color"]), c["translucency"])
+        return mat
+    nt = mat.node_tree
+    stretch = nt.nodes.new("ShaderNodeAttribute")
+    stretch.attribute_name = "stretch"
+    thin = nt.nodes.new("ShaderNodeMapRange")  # 0 relaxed .. 1 stretched 4x
+    thin.inputs["From Min"].default_value = 1.0
+    thin.inputs["From Max"].default_value = 4.0
+    nt.links.new(stretch.outputs["Fac"], thin.inputs["Value"])
+    color = nt.nodes.new("ShaderNodeMix")
+    color.data_type = "RGBA"
+    color.inputs["A"].default_value = (*c["color"], 1.0)
+    color.inputs["B"].default_value = (*c["stretched_color"], 1.0)
+    nt.links.new(thin.outputs["Result"], color.inputs["Factor"])
+    nt.links.new(color.outputs["Result"], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    depth = nt.nodes.new("ShaderNodeMath")  # thickness relative to the inflated rubber: 4 / stretch
+    depth.operation = "DIVIDE"
+    depth.inputs[0].default_value = 4.0
+    nt.links.new(stretch.outputs["Fac"], depth.inputs[1])
+    through = nt.nodes.new("ShaderNodeMath")
+    through.operation = "POWER"
+    through.inputs[0].default_value = c["translucency"]
+    nt.links.new(depth.outputs["Value"], through.inputs[1])
+    add_translucency(mat, color.outputs["Result"], through.outputs["Value"])
     return mat
 
 

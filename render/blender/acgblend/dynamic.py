@@ -9,7 +9,7 @@ from acgsim.export import load_frame, read_ply
 from .common import link, set_geometry
 from .materials import (bubble_material, cloth_material, foam_material, principled, spray_material,
                         water_material)
-from .set_dressing import import_model
+from .set_dressing import POST_SIDE, import_model, post_positions, rope_curve, rope_material
 
 
 class WaterView:
@@ -29,22 +29,45 @@ class WaterView:
                 set_velocity(self.obj.data, m["velocity"])
 
 
+def triangle_areas(x, tris):
+    return 0.5 * np.linalg.norm(np.cross(x[tris[:, 1]] - x[tris[:, 0]], x[tris[:, 2]] - x[tris[:, 0]]), axis=1)
+
+
 class ClothView:
-    def __init__(self, ci, tris, x0, c):
+    """A cloth as a mesh with thickness. Latex also gets its local area stretch (attribute "stretch",
+    for its material) and gets thinner where it is stretched: rubber keeps its volume, so the
+    solidify thickness ("thickness" of the relaxed rubber) is scaled by 1 / stretch."""
+
+    def __init__(self, ci, tris, x0, c, pre_tension=1.0):
         self.ci = ci
         self.tris = tris
         self.n_alive = len(tris)
         self.mesh = bpy.data.meshes.new(f"Cloth{ci}")
         set_geometry(self.mesh, x0, tris)
         self._planar_uv(x0, tris)
-        self.mesh.attributes.new("wet", "FLOAT", "POINT")
-        obj = link(bpy.data.objects.new(f"Cloth{ci}", self.mesh))
+        self.obj = link(bpy.data.objects.new(f"Cloth{ci}", self.mesh))
         self.mesh.materials.append(cloth_material(c))
-        sol = obj.modifiers.new("Solidify", "SOLIDIFY")
-        sol.thickness = c["thickness"]
-        sol.offset = 0.0
-        sub = obj.modifiers.new("Subdivision", "SUBSURF")
+        self.solidify = self.obj.modifiers.new("Solidify", "SOLIDIFY")
+        self.solidify.thickness = c["thickness"]
+        self.solidify.offset = 0.0
+        self.latex = c["style"] == "latex"
+        if self.latex:  # the rubber's rest shape is the initial one scaled by pre_tension
+            self.rest_area = triangle_areas(np.asarray(x0, np.float64), tris) * pre_tension ** 2
+            self.solidify.thickness_vertex_group = 0.0
+        self._attributes()
+        sub = self.obj.modifiers.new("Subdivision", "SUBSURF")
         sub.levels = sub.render_levels = 1
+
+    def _attributes(self):
+        """Per-vertex data of the material and the modifiers. Rebuilding the geometry drops them, the
+        names of vertex groups too (they live in the mesh), and a modifier only takes the name of a
+        group that exists."""
+        self.mesh.attributes.new("wet", "FLOAT", "POINT")
+        if self.latex:
+            self.mesh.attributes.new("stretch", "FLOAT", "POINT")
+            if "thickness" not in self.obj.vertex_groups:
+                self.obj.vertex_groups.new(name="thickness")
+            self.solidify.vertex_group = "thickness"
 
     def _planar_uv(self, x0, tris):
         uv = self.mesh.uv_layers.new(name="UV")
@@ -60,14 +83,30 @@ class ClothView:
             self.n_alive = int(alive.sum())
             set_geometry(self.mesh, x, self.tris[alive])
             self._planar_uv(x, self.tris[alive])
-            self.mesh.attributes.new("wet", "FLOAT", "POINT")
+            self._attributes()
         else:
             self.mesh.vertices.foreach_set("co", np.ascontiguousarray(x, np.float32).ravel())
+        if self.latex:
+            self._stretch(np.asarray(x, np.float64), alive.astype(bool))
         if f"cloth{self.ci}_wet" in fr:
             self.mesh.attributes["wet"].data.foreach_set("value", np.ascontiguousarray(fr[f"cloth{self.ci}_wet"]))
         if f"cloth{self.ci}_v" in fr:
             set_velocity(self.mesh, fr[f"cloth{self.ci}_v"])
         self.mesh.update()
+
+
+    def _stretch(self, x, alive):
+        """Area stretch at every vertex (over its intact triangles, area weighted): the material's
+        "stretch" and the solidify weight 1 / stretch, in 32 steps (one vertex group call each)."""
+        tris = self.tris[alive]
+        now = np.bincount(tris.ravel(), np.repeat(triangle_areas(x, tris), 3), minlength=len(x))
+        rest = np.bincount(tris.ravel(), np.repeat(self.rest_area[alive], 3), minlength=len(x))
+        stretch = np.where(rest > 0.0, now / np.maximum(rest, 1e-15), 1.0)
+        self.mesh.attributes["stretch"].data.foreach_set("value", stretch.astype(np.float32))
+        weight = np.round(np.clip(1.0 / stretch, 1.0 / 32, 1.0) * 32) / 32
+        group = self.obj.vertex_groups["thickness"]
+        for w in np.unique(weight):
+            group.add(np.nonzero(weight == w)[0].tolist(), float(w), "REPLACE")
 
 
 class RigidViews:
@@ -196,3 +235,77 @@ class WhitewaterView:
                 set_points(self.drops.data, [], [], [])
             else:
                 set_points(self.drops.data, d["x"], np.full(len(d["x"]), self.drop_radius, np.float32), d["v"])
+
+
+class Rigging:
+    """Hammock rigging (render settings "rigging"): a steel ring through each held corner of the
+    first cloth and a rope from it to the lashing on its post. A corner that slips off (moves away
+    from its post) takes its ring along; the rope's end then hangs from the post."""
+
+    def __init__(self, cfg, meta):
+        r = cfg["rigging"]
+        self.radius, self.ring_radius = r["rope"], r["ring"]
+        posts = post_positions(cfg)
+        cloth = meta["cloths"][0]
+        pinned = np.asarray(cloth["pinned"], int)
+        x0 = np.asarray(cloth["vertices"], float)[pinned]
+        middle = posts[:, :2].mean(0)
+        inward = middle - posts[:, :2]
+        inward /= np.linalg.norm(inward, axis=1, keepdims=True)
+        # each post holds the pinned vertex that lies in its direction, seen from the middle
+        angle = lambda v: np.arctan2(v[:, 1], v[:, 0])  # noqa: E731
+        gap = np.abs(np.angle(np.exp(1j * (angle(posts[:, :2] - middle)[:, None] - angle(x0[:, :2] - middle)[None]))))
+        self.corners = pinned[np.argmin(gap, axis=1)]
+        self.anchors = np.column_stack([posts[:, :2] + inward * (POST_SIDE / 2), posts[:, 2] - 0.012])
+        self.length = np.linalg.norm(np.column_stack([inward * (r["offset"] - POST_SIDE / 2),
+                                                      np.full(len(posts), 0.012)]), axis=1)
+        steel = principled("Steel", color=(0.62, 0.62, 0.64), roughness=0.3, metallic=1.0)
+        rope = rope_material()
+        self.rings, self.ropes = [], []
+        for k in range(len(posts)):
+            bpy.ops.mesh.primitive_torus_add(major_radius=self.ring_radius, minor_radius=0.0032,
+                                             major_segments=32, minor_segments=10)
+            ring = bpy.context.active_object
+            ring.name = f"Ring{k}"
+            ring.rotation_mode = "QUATERNION"
+            bpy.ops.object.shade_smooth()
+            ring.data.materials.append(steel)
+            self.rings.append(ring)
+            line = rope_curve(f"Rope{k}", [self.anchors[k], self.anchors[k]], self.radius)
+            line.data.materials.append(rope)
+            self.ropes.append(line)
+
+    def poses(self, x):
+        """Ring location and orientation and the rope's ends, per post, for cloth positions x."""
+        out = []
+        for corner, anchor, length in zip(self.corners, self.anchors, self.length):
+            p = np.asarray(x[corner], float)
+            d = anchor - p
+            dist = np.linalg.norm(d)
+            held = dist < 1.5 * length + self.ring_radius
+            towards = d / max(dist, 1e-9)
+            centre = p + towards * 0.5 * self.ring_radius  # the ring passes through the corner
+            axis = np.cross(towards, (0.0, 0.0, 1.0))  # its plane holds the pull and the vertical
+            axis = axis / np.linalg.norm(axis) if np.linalg.norm(axis) > 1e-6 else np.array([1.0, 0.0, 0.0])
+            rope = (centre + towards * self.ring_radius, anchor) if held else (anchor - (0.0, 0.0, length), anchor)
+            out.append((centre, Vector(axis).to_track_quat("Z", "Y"), rope))
+        return out
+
+    def update(self, fr):
+        for ring, line, (centre, rot, (a, b)) in zip(self.rings, self.ropes, self.poses(fr["cloth0_x"])):
+            ring.location, ring.rotation_quaternion = Vector(centre), rot
+            for pt, co in zip(line.data.splines[0].points, (a, b)):
+                pt.co = (*co, 1.0)
+
+    def keyframe(self, frames):
+        """Motion blur: [(scene frame, frame data)] become linear keyframes of the rings."""
+        for k, ring in enumerate(self.rings):
+            ring.animation_data_clear()
+            for frame, fr in frames:
+                centre, rot, _ = self.poses(fr["cloth0_x"])[k]
+                ring.location, ring.rotation_quaternion = Vector(centre), rot
+                ring.keyframe_insert("location", frame=frame)
+                ring.keyframe_insert("rotation_quaternion", frame=frame)
+            for fc in ring.animation_data.action.fcurves:
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"

@@ -18,24 +18,66 @@ def add_floor(cfg):
     obj.data.materials.append(textured("Floor", f["texture"], uv_scale=f["size"] / f.get("scale", 1.0)))
 
 
+POST_SIDE = 0.07  # m, square timber
+
+
+def post_positions(cfg):
+    """[x, y, top] of the posts: at the cloth corners they hold ("posts"), or with "rigging" moved
+    outwards (away from the middle of all posts) by its offset, the corner hanging from a rope."""
+    posts = np.asarray(cfg["posts"], float).reshape(-1, 3)
+    if cfg["rigging"] and len(posts):
+        out = posts[:, :2] - posts[:, :2].mean(0)
+        posts[:, :2] += cfg["rigging"]["offset"] * out / np.linalg.norm(out, axis=1, keepdims=True)
+    return posts
+
+
+def rope_material():
+    return principled("Rope", color=(0.55, 0.45, 0.32), roughness=0.9, **{"Sheen Weight": 0.5})
+
+
+def rope_curve(name, points, radius, cyclic=False):
+    """A rope: a poly curve through the points with a round bevel."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = radius
+    curve.bevel_resolution = 3
+    spline = curve.splines.new("POLY")
+    spline.points.add(len(points) - 1)
+    for pt, co in zip(spline.points, points):
+        pt.co = (*co, 1.0)
+    spline.use_cyclic_u = cyclic
+    obj = link(bpy.data.objects.new(name, curve))
+    return obj
+
+
 def add_posts(cfg):
-    """Square timber posts; their tops are where the cloth corners are pinned."""
-    posts = cfg["posts"]
-    if not posts:
+    """Square timber posts with a bevelled cap; with "rigging" a lashing of rope just below the top
+    of each (where the rope to its corner is tied, see dynamic.Rigging)."""
+    posts = post_positions(cfg)
+    if not len(posts):
         return
     wood = textured("PostWood", cfg["post_texture"], uv_scale=2.0, box=True)
-    side = 0.07
+    rope = rope_material()
     for k, (x, y, top) in enumerate(posts):
         h = top + 0.04
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(x, y, h / 2))
-        post = bpy.context.active_object
-        post.name = f"Post{k}"
-        post.scale = (side, side, h)
-        bpy.ops.object.transform_apply(scale=True)
-        bev = post.modifiers.new("Bevel", "BEVEL")
-        bev.width = 0.006
-        bev.segments = 3
-        post.data.materials.append(wood)
+        for name, z, side, height, bevel in ((f"Post{k}", h / 2, POST_SIDE, h, 0.006),
+                                             (f"PostCap{k}", h + 0.009, POST_SIDE + 0.016, 0.018, 0.004)):
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(x, y, z))
+            obj = bpy.context.active_object
+            obj.name = name
+            obj.scale = (side, side, height)
+            bpy.ops.object.transform_apply(scale=True)
+            bev = obj.modifiers.new("Bevel", "BEVEL")
+            bev.width = bevel
+            bev.segments = 3
+            obj.data.materials.append(wood)
+        if cfg["rigging"]:
+            r = cfg["rigging"]["rope"]
+            half = POST_SIDE / 2 + r
+            square = [(x + sx * half, y + sy * half) for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+            for j in range(3):  # three turns of rope round the post
+                z = top - 0.012 + (j - 1) * 2.1 * r
+                rope_curve(f"Lashing{k}_{j}", [(px, py, z) for px, py in square], r, cyclic=True).data.materials.append(rope)
 
 
 def add_strings(cfg):

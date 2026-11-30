@@ -37,8 +37,13 @@ DEFAULTS = {
     "cloth": {"style": "fabric",      # "fabric" (texture below) or "latex" (plain glossy rubber in "color")
               "texture": "fabric_pattern_07", "tint": None, "uv_scale": 3.0, "sheen": 0.5,
               "roughness": None, "thickness": 0.003, "wet_darken": 0.0, "translucency": 0.0,
-              "stripes": None, "stripe_repeats": 3.0, "weave_gain": 1.4, "color": (0.8, 0.05, 0.03)},
+              "stripes": None, "stripe_repeats": 3.0, "weave_gain": 1.4, "color": (0.8, 0.05, 0.03),
+              "stretched_color": None},  # latex: colour when stretched 4x; "color", "thickness" are then
+                                      # the relaxed rubber's, and colour, thickness and translucency
+                                      # follow the local stretch (acgblend/materials.py latex_material)
     "posts": [],                      # [[x, y, top_z], ...] wooden posts holding pinned corners
+    "rigging": None,                  # {"offset", "rope", "ring"}: posts moved out by offset (m), the
+                                      # corners hanging from them by ropes (radius) and steel rings
     "strings": [],                    # [{"bottom", "top", "radius", "knot"}] twine a cloth hangs from;
                                       # "knot" > 0 adds a lump of the cloth's material at the bottom
     "post_texture": "wood_planks_grey",
@@ -77,6 +82,7 @@ DEFAULTS = {
 OPTIONAL = {  # settings that are None by default, and the keys they accept when given
     "sun": {"from_hdri", "scale", "angle", "elevation", "azimuth", "azimuth_offset", "strength", "color"},
     "floor": {"texture", "scale", "size", "z"},
+    "rigging": {"offset", "rope", "ring"},
 }
 LIST_ITEMS = {  # keys the dicts of list settings accept
     "material_overrides": {"match", "hue_shift", "saturation", "value", "roughness", "coat", "coat_roughness"},

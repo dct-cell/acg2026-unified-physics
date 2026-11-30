@@ -28,7 +28,7 @@ import bpy  # noqa: E402
 
 from acgblend.camera import CameraPath, CameraRig  # noqa: E402
 from acgblend.dump import dump_scene  # noqa: E402
-from acgblend.dynamic import ClothView, RigidViews, WaterView, WhitewaterView  # noqa: E402
+from acgblend.dynamic import ClothView, RigidViews, Rigging, WaterView, WhitewaterView  # noqa: E402
 from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import Props, add_floor, add_glass_tank, add_posts, add_strings  # noqa: E402
@@ -100,9 +100,10 @@ def main():
         add_glass_tank(meta)
     props = Props(cfg)
     water = WaterView(cfg, sim / args.mesh_dir)
-    cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"])
+    cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"], cm.get("pre_tension", 1.0))
               for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
     bodies = RigidViews(meta)
+    rigging = Rigging(cfg, meta) if cfg["rigging"] and meta["cloths"] and "pinned" in meta["cloths"][0] else None
     whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])
     adjust_materials(cfg["material_overrides"])
     wet = WetView(cfg, sim, bodies.bodies)
@@ -129,6 +130,8 @@ def main():
             cv.update(fr)
         bodies.update(fr)
         props.pose(float(fr["time"]))
+        if rigging:
+            rigging.update(fr)
         wet.update(fi, float(fr["time"]))
         camera.pose(fi)
         if blur:
@@ -137,6 +140,8 @@ def main():
             near = [(f, fr if f == fi else load_frame(files[f])) for f in neighbours(files, fi)]
             bodies.keyframe(near)
             props.keyframe([(f, float(data["time"])) for f, data in near])
+            if rigging:
+                rigging.keyframe(near)
             camera.keyframe([f for f, _ in near])
             bpy.context.scene.frame_set(fi)
         bpy.context.scene.cycles.seed = fi if cfg["cycles"]["animated_seed"] else 0
