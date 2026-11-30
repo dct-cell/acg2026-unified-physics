@@ -213,8 +213,11 @@ def main():
     files = frame_files(sim)
     frames = sorted(f for f in (parse_frames(args.frames) if args.frames else files) if f in files)
     out = sim / args.out
-    Stamp(out, {"frames": frames, "texel": args.texel, "dry_time": args.dry_time}).check(
+    reuse = Stamp(out, {"frames": frames, "texel": args.texel, "dry_time": args.dry_time}).check(
         has_files=(out / "maps.npz").exists(), force=args.force)
+    if reuse and (out / "maps.npz").exists():
+        print(f"[wet] {out} is up to date")
+        return
     ti_setup.init(args.arch)
     maps = plan_maps(meta, args.texel)
     cap = max(npz_shape(files[f], "fluid_x")[0] for f in frames) + 1024

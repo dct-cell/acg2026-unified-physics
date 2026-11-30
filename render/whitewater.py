@@ -352,10 +352,14 @@ def main():
     meta = load_meta(sim)
     files = frame_files(sim)
     frames = sorted(f for f in (parse_frames(args.frames) if args.frames else files) if f in files)
-    params = json.loads(Path(args.params).read_text()) if args.params else meta.get("render", {}).get("whitewater", {})
+    params = json.loads(Path(args.params).read_text()) if args.params else \
+        meta.get("render", {}).get("whitewater", {}).get("params", {})
     out = sim / args.out
-    # whitewater is a sequence: a run always starts from scratch and rewrites every frame
-    Stamp(out, {"frames": frames, "params": params}).check(has_files=any(out.glob("*.npz")), force=args.force)
+    # whitewater is a sequence: a run starts from scratch and writes every frame, unless all are there
+    reuse = Stamp(out, {"frames": frames, "params": params}).check(has_files=any(out.glob("*.npz")), force=args.force)
+    if reuse and all((out / f"{f:05d}.npz").exists() for f in frames):
+        print(f"[whitewater] {out} is up to date")
+        return
     ti_setup.init(args.arch)
     from acgsim.physics.colliders import ColliderShapes
 

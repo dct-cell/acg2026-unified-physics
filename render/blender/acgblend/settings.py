@@ -46,7 +46,12 @@ DEFAULTS = {
                                       # adjustments of imported glTF materials (a rubber duck's colour)
     "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
                "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
+    "surface": {"dir": "mesh",        # water surface: <sim>/<dir>/fluid_NNNNN.ply, made by render/reconstruct.py
+                "voxel": 0.7, "kernel": 2.5, "iso": 0.3, "smooth": 8, "kr": 4.0, "centre_smoothing": 0.9,
+                "stats_radius": 2.0, "ghosts": [], "calm_blur": 0.0, "calm_speeds": (0.05, 0.25),
+                "droplets": 0},       # (parameters as its command-line options)
     "whitewater": {"enabled": False, "dir": "whitewater",  # <sim>/<dir>/NNNNN.npz (render/whitewater.py)
+                   "params": {},      # simulation parameters (render/whitewater.py DEFAULTS)
                    "size_scale": 1.0,  # radius of the drawn spheres relative to the simulated size
                    "foam_color": (0.9, 0.92, 0.95)},
     "droplets": True,                 # draw the droplets that reconstruction took out of the surface
@@ -122,7 +127,8 @@ def parse_args(argv=None):
     ap.add_argument("--res", type=int, nargs=2, default=(1920, 1080))
     ap.add_argument("--out", default=None)
     ap.add_argument("--device", default="METAL")
-    ap.add_argument("--mesh-dir", default="mesh", help="water surfaces in <sim>/<mesh-dir> (render/reconstruct.py --out)")
+    ap.add_argument("--mesh-dir", default=None,
+                    help="water surfaces in <sim>/<mesh-dir> (default: the surface.dir setting)")
     ap.add_argument("--look", nargs="*", default=[], help="JSON files layered over the scene's render settings")
     ap.add_argument("--set", nargs="*", default=[], dest="assignments", help="single settings, e.g. water.density=1.5")
     ap.add_argument("--skip-existing", action="store_true")

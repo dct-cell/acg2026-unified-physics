@@ -28,16 +28,14 @@ import argparse
 import json
 import os
 import platform
-import queue
 import re
-import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from gpujobs import GpuPool  # noqa: E402
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 CELL_W = 640
 
@@ -58,41 +56,6 @@ def recon_flags(params: dict) -> list:
         else:
             flags += [flag, str(v)]
     return flags
-
-
-class GpuPool:
-    """Runs shell commands, one at a time per GPU, from a shared queue."""
-
-    def __init__(self, gpus: int, dry_run: bool):
-        self.gpus, self.dry_run = gpus, dry_run
-        self.jobs, self.failed = queue.Queue(), []
-
-    def add(self, cmd, log: Path):
-        self.jobs.put((cmd, log))
-
-    def run(self):
-        threads = [threading.Thread(target=self._worker, args=(g,)) for g in range(self.gpus)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        if self.failed:
-            raise SystemExit("failed jobs (see their logs):\n" + "\n".join(str(f) for f in self.failed))
-
-    def _worker(self, gpu: int):
-        while True:
-            try:
-                cmd, log = self.jobs.get_nowait()
-            except queue.Empty:
-                return
-            print(f"[gpu {gpu}] {' '.join(str(c) for c in cmd[:6])} ... -> {log.name}", flush=True)
-            if self.dry_run:
-                continue
-            log.parent.mkdir(parents=True, exist_ok=True)
-            env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)) if self.gpus > 1 else None
-            with open(log, "w") as fh:
-                if subprocess.run([str(c) for c in cmd], stdout=fh, stderr=subprocess.STDOUT, env=env).returncode:
-                    self.failed.append(log)
 
 
 def plan(exp: dict):

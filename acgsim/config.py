@@ -98,18 +98,22 @@ class Stamp:
         self.params = params
         self.hash = digest(params)
 
-    def check(self, has_files: bool, force: bool = False) -> None:
+    def check(self, has_files: bool, force: bool = False) -> bool:
+        """True if the directory was made with these parameters (its files may be reused)."""
         if self.path.exists():
             old = json.loads(self.path.read_text()).get("hash")
+            if old == self.hash and not force:
+                return True
             if old == self.hash or force:
                 self.write()
-                return
+                return False
             raise SystemExit(f"{self.path.parent} holds files made with other parameters "
                              f"({old} != {self.hash}); use another output directory or --force")
         if has_files and not force:
             raise SystemExit(f"{self.path.parent} holds files of unknown parameters; "
                              f"use another output directory or --force")
         self.write()
+        return False
 
     def write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

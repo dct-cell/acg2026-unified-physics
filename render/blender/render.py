@@ -53,6 +53,7 @@ def main():
     meta = load_meta(sim)
     cfg = resolve(meta.get("render", {}), args.look, args.assignments)
     out_dir = Path(args.out or ROOT / "renders" / meta["name"])
+    args.mesh_dir = args.mesh_dir or cfg["surface"]["dir"]
     files = frame_files(sim)
     wanted = [f for f in parse_frames(args.frames) if f in files]
     if not args.dump_scene:
