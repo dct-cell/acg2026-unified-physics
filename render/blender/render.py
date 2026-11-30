@@ -27,7 +27,7 @@ import bpy  # noqa: E402
 
 from acgblend.camera import CameraRig  # noqa: E402
 from acgblend.dump import dump_scene  # noqa: E402
-from acgblend.dynamic import ClothView, RigidViews, WaterView  # noqa: E402
+from acgblend.dynamic import ClothView, RigidViews, WaterView, WhitewaterView  # noqa: E402
 from acgblend.lighting import setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import add_floor, add_glass_tank, add_posts, add_props, add_strings  # noqa: E402
@@ -74,6 +74,7 @@ def main():
     cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"])
               for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
     bodies = RigidViews(meta)
+    whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])
     adjust_materials(cfg["material_overrides"])
     if cfg["water"]["shadows"] == "caustics":
         setup_caustics(water.obj)
@@ -85,6 +86,7 @@ def main():
         t0 = time.perf_counter()
         fr = load_frame(files[fi])
         water.update(fi)
+        whitewater.update(fi)
         for cv in cloths:
             cv.update(fr)
         bodies.update(fr)

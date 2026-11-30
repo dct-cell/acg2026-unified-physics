@@ -46,6 +46,10 @@ DEFAULTS = {
                                       # adjustments of imported glTF materials (a rubber duck's colour)
     "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
                "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
+    "whitewater": {"enabled": False, "dir": "whitewater",  # <sim>/<dir>/NNNNN.npz (render/whitewater.py)
+                   "size_scale": 1.0,  # radius of the drawn spheres relative to the simulated size
+                   "foam_color": (0.9, 0.92, 0.95)},
+    "droplets": True,                 # draw the droplets that reconstruction took out of the surface
 }
 
 OPTIONAL = {  # settings that are None by default, and the keys they accept when given

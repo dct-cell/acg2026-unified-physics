@@ -1,13 +1,14 @@
-"""Objects that change every frame: the water surface, cloth sheets and rigid bodies."""
+"""Objects that change every frame: the water surface, whitewater, cloth sheets and rigid bodies."""
 
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from acgsim.export import read_ply
+from acgsim.export import load_frame, read_ply
 
 from .common import link, set_geometry
-from .materials import cloth_material, principled, water_material
+from .materials import (bubble_material, cloth_material, foam_material, principled, spray_material,
+                        water_material)
 from .set_dressing import import_model
 
 
@@ -91,3 +92,79 @@ class RigidViews:
             m = Matrix(fr["rigid_R"][bi].tolist()).to_4x4()
             m.translation = Vector(fr["rigid_com"][bi].tolist())
             body.matrix_world = m
+
+
+def points_object(name, material, scale):
+    """A mesh of loose vertices drawn as spheres: geometry nodes turn the vertices into points of
+    radius scale * attribute "size" (Cycles renders points as true spheres, and uses their "velocity"
+    attribute for motion blur)."""
+    obj = link(bpy.data.objects.new(name, bpy.data.meshes.new(name)))
+    ng = bpy.data.node_groups.new(f"{name}Points", "GeometryNodeTree")
+    ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    ng.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    nodes, links = ng.nodes, ng.links
+    g_in, g_out = nodes.new("NodeGroupInput"), nodes.new("NodeGroupOutput")
+    to_points = nodes.new("GeometryNodeMeshToPoints")
+    size = nodes.new("GeometryNodeInputNamedAttribute")
+    size.data_type = "FLOAT"
+    size.inputs["Name"].default_value = "size"
+    mul = nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    mul.inputs[1].default_value = scale
+    set_mat = nodes.new("GeometryNodeSetMaterial")
+    set_mat.inputs["Material"].default_value = material
+    links.new(g_in.outputs["Geometry"], to_points.inputs["Mesh"])
+    links.new(size.outputs["Attribute"], mul.inputs[0])
+    links.new(mul.outputs["Value"], to_points.inputs["Radius"])
+    links.new(to_points.outputs["Points"], set_mat.inputs["Geometry"])
+    links.new(set_mat.outputs["Geometry"], g_out.inputs["Geometry"])
+    obj.modifiers.new("Points", "NODES").node_group = ng
+    return obj
+
+
+def set_points(mesh, x, size, velocity):
+    mesh.clear_geometry()
+    if len(x):
+        mesh.vertices.add(len(x))
+        mesh.vertices.foreach_set("co", np.ascontiguousarray(x, np.float32).ravel())
+        mesh.attributes.new("size", "FLOAT", "POINT").data.foreach_set("value", np.ascontiguousarray(size, np.float32))
+        mesh.attributes.new("velocity", "FLOAT_VECTOR", "POINT").data.foreach_set(
+            "vector", np.ascontiguousarray(velocity, np.float32).ravel())
+    mesh.update()
+
+
+class WhitewaterView:
+    """Spray, foam and bubbles of render/whitewater.py, and the droplets reconstruction took out of the
+    water surface (drawn like spray, with the volume of one particle)."""
+
+    KINDS = (("Spray", 0), ("Foam", 1), ("Bubbles", 2))
+
+    def __init__(self, cfg, sim_dir, mesh_dir, radius):
+        ww = cfg["whitewater"]
+        self.dir = sim_dir / ww["dir"] if ww["enabled"] else None
+        self.mesh_dir = mesh_dir if cfg["droplets"] else None
+        self.drop_radius = radius * (6.0 / np.pi) ** (1.0 / 3.0)  # sphere of the particle's volume (2r)^3
+        spray = spray_material() if self.dir or self.mesh_dir else None
+        self.objects = {}
+        if self.dir:
+            mats = {"Spray": spray, "Foam": foam_material(ww["foam_color"]), "Bubbles": bubble_material()}
+            self.objects = {name: points_object(name, mats[name], ww["size_scale"]) for name, _ in self.KINDS}
+        self.drops = points_object("Droplets", spray, 1.0) if self.mesh_dir else None
+
+    def update(self, frame):
+        if self.dir:
+            path = self.dir / f"{frame:05d}.npz"
+            d = load_frame(path) if path.exists() else None
+            for name, kind in self.KINDS:
+                sel = d["kind"] == kind if d is not None else None
+                if d is None or not sel.any():
+                    set_points(self.objects[name].data, [], [], [])
+                else:
+                    set_points(self.objects[name].data, d["x"][sel], d["size"][sel], d["v"][sel])
+        if self.drops:
+            path = self.mesh_dir / f"drops_{frame:05d}.npz"
+            d = load_frame(path) if path.exists() else None
+            if d is None or not len(d["x"]):
+                set_points(self.drops.data, [], [], [])
+            else:
+                set_points(self.drops.data, d["x"], np.full(len(d["x"]), self.drop_radius, np.float32), d["v"])

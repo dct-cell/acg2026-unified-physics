@@ -240,3 +240,22 @@ def adjust_materials(overrides):
             if o.get("coat"):
                 bsdf.inputs["Coat Weight"].default_value = o["coat"]
                 bsdf.inputs["Coat Roughness"].default_value = o.get("coat_roughness", 0.05)
+
+
+def spray_material():
+    """A drop of water: clear, smooth, refractive (no volume: drops are a millimetre across)."""
+    return principled("Spray", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.333, **{"Transmission Weight": 1.0})
+
+
+def foam_material(color):
+    """Foam: water full of tiny bubbles, white and diffuse with some light scattered through it."""
+    mat = principled("Foam", color=tuple(color), roughness=0.6, **{"Subsurface Weight": 0.3,
+                                                                  "Subsurface Radius": (0.002, 0.002, 0.002)})
+    return mat
+
+
+def bubble_material():
+    """An air bubble under water. Cycles does not track the medium a ray is in, so the bubble's surface
+    gets the relative index of refraction of air in water, 1 / 1.333."""
+    return principled("Bubble", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.0 / 1.333,
+                      **{"Transmission Weight": 1.0})
