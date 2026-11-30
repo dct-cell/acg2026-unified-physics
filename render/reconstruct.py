@@ -483,7 +483,10 @@ def main():
     ap.add_argument("--droplets", type=int, default=0, help="particles with fewer neighbours become droplets")
     ap.add_argument("--max-voxels", type=int, default=MAX_VOXELS)
     ap.add_argument("--scene-surface", action="store_true",
-                    help="take every surface parameter from the scene's render settings, as make_video.py does")
+                    help="take every surface parameter from the scene's render settings (with --look / --set), "
+                         "as make_video.py does")
+    ap.add_argument("--look", nargs="*", default=[], help="look files, as for the renderer (with --scene-surface)")
+    ap.add_argument("--set", nargs="*", default=[], help="single render settings (with --scene-surface)")
     ap.add_argument("--skip-existing", action="store_true")
     ap.add_argument("--force", action="store_true", help="write into a directory made with other parameters")
     ap.add_argument("--arch", default="gpu")
@@ -499,7 +502,7 @@ def main():
     if args.scene_surface:
         from render.blender.acgblend.settings import resolve
 
-        for key, value in resolve(meta.get("render", {}))["surface"].items():
+        for key, value in resolve(meta.get("render", {}), args.look, args.set)["surface"].items():
             if key != "dir":
                 setattr(args, key, value)
     if args.frames:
