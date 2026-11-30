@@ -508,6 +508,12 @@ class World:
 
     # ================================================================== export
     def export_frame(self) -> dict:
+        """State of the current frame for rendering and post-processing (acgsim/export.py).
+
+        fluid_id is the particle index of every exported water particle: it stays the same for the
+        whole run (particles are never reordered), so post-processing can follow particles across
+        frames even though retired ones drop out. Velocities are stored as float16 (3 digits).
+        """
         n = self.n
         x = self.x.to_numpy()[:n]
         v = self.v.to_numpy()[:n]
@@ -515,7 +521,8 @@ class World:
         out = {"time": np.float64(self.time), "frame": np.int64(self.frame)}
         fl = ph == FLUID
         out["fluid_x"] = x[fl].astype(np.float32)
-        out["fluid_v"] = v[fl].astype(np.float32)
+        out["fluid_v"] = v[fl].astype(np.float16)
+        out["fluid_id"] = np.nonzero(fl)[0].astype(np.int32)
         if self.cloth is not None:
             alive = self.cloth.alive_triangles()
             wet = self.shell.wetness() if self.shell is not None else None
@@ -532,15 +539,22 @@ class World:
         return out
 
     def static_metadata(self) -> dict:
+        """Everything about the scene that does not change per frame (written to <sim>/scene.json)."""
+
+        def coords(a):  # micrometre precision is plenty and keeps the JSON small
+            return np.round(np.asarray(a, np.float64), 6).tolist()
+
         meta = {
             "name": self.scene.name,
             "radius": self.radius,
             "fps": self.params.fps,
+            "substeps": self.params.substeps,
             "domain": {"min": list(self.params.domain_min), "max": list(self.params.domain_max)},
-            "cloths": [{"name": c.name, "triangles": np.asarray(c.triangles).tolist()} for c in self.scene.cloths],
+            "cloths": [{"name": c.name, "triangles": np.asarray(c.triangles).tolist(), "vertices": coords(c.vertices),
+                        "pre_tension": c.pre_tension} for c in self.scene.cloths],
             "rigids": [],
-            "colliders": [{"name": c.name, "kind": c.kind, "a": list(c.a), "b": list(c.b)}
-                          for c in self.scene.colliders],
+            "colliders": [{"name": c.name, "kind": c.kind, "a": list(c.a), "b": list(c.b), "friction": c.friction,
+                           "thickness": c.thickness} for c in self.scene.colliders],
             "render": self.scene.render,
         }
         for body in self.scene.rigids:
@@ -549,6 +563,8 @@ class World:
                 "vertices": np.asarray(body.mesh_vertices).tolist(),
                 "triangles": np.asarray(body.mesh_triangles).tolist(),
                 "density": body.density,
+                "points": coords(body.local_points),           # particles in the body frame
+                "particle_density": np.round(body.densities(), 3).tolist(),
                 "model": body.render_model,
             })
         return meta

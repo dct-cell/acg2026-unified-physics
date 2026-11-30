@@ -2,6 +2,10 @@
 
     python scripts/sim.py scenes/dam_break.py --frames 120 --out out/dam_break --snap 20
     python scripts/sim.py scenes/backyard.py --frames 0 --out out/backyard   # only refresh scene.json
+    python scripts/sim.py scenes/balloon.py --frames 640 --out out/balloon --export 96:200:1,200:640:2
+
+Frames are written uncompressed on a background thread (acgsim/export.py); --export writes only
+the frames a video uses (large runs are limited by disk space, not by simulation time).
 """
 
 import argparse
@@ -33,6 +37,7 @@ def main():
     ap.add_argument("--arch", default="gpu")
     ap.add_argument("--cpu-threads", type=int, default=0)
     ap.add_argument("--set", nargs="*", default=[], help="scene build kwargs, e.g. radius=0.004")
+    ap.add_argument("--export", default=None, help="frames to write, start:stop:step[,...] (default: all)")
     args = ap.parse_args()
 
     from acgsim import ti_setup
@@ -55,9 +60,15 @@ def main():
         print(f"[sim] rho0={f.rho0:.4g} rest-neighbours={f.n_rest} eps={f.eps:.3g}")
 
     out = Path(args.out) if args.out else None
+    writer = None
     if out:
-        (out / "frames").mkdir(parents=True, exist_ok=True)
+        from acgsim.config import parse_frames
+        from acgsim.export import FrameWriter
+
+        out.mkdir(parents=True, exist_ok=True)
         (out / "scene.json").write_text(json.dumps(world.static_metadata()))
+        writer = FrameWriter(out / "frames")
+        export = set(parse_frames(args.export)) if args.export else None
     viewer = None
     if args.snap:
         from viewer.snapshot import Snapshotter
@@ -73,14 +84,16 @@ def main():
         world.step_frame()
         ti.sync()
         t_sim += time.perf_counter() - t1
-        if out:
-            np.savez_compressed(out / "frames" / f"{fr:05d}.npz", **world.export_frame())
+        if writer and (export is None or fr in export):
+            writer.put(fr, world.export_frame())
         if viewer and (fr % args.snap == 0 or fr == args.frames - 1):
             viewer.save(Path(args.out or f"out/{scene.name}") / "snaps" / f"{fr:05d}.png")
         if fr % 20 == 0 or fr == args.frames - 1:
             v = world.v.to_numpy()[: world.n]
             print(f"[sim] frame {fr:4d}  n={world.n:7d}  max|v|={np.linalg.norm(v, axis=1).max():6.2f} m/s  "
                   f"avg {1000 * t_sim / (fr + 1):7.1f} ms/frame")
+    if writer:
+        writer.close()
     if args.frames:
         print(f"[sim] done: {args.frames} frames in {t_sim:.1f}s ({1000 * t_sim / args.frames:.1f} ms/frame)")
 
