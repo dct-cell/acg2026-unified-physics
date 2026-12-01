@@ -70,7 +70,7 @@ export BLENDER=/path/to/blender-4.2/blender
 .venv/bin/python scripts/compile_film.py --balloon renders/balloon_final --backyard renders/backyard_final \
     --particles renders/balloon_particles --split balloon:impact --author "Name" --out renders/film.mp4
 ```
-The backyard goes the same way (`--set radius=0.002`, `experiments/looks/final_backyard.json`).
+The backyard goes the same way (`--set radius=0.0015`, `experiments/looks/final_backyard.json`).
 Every stage reuses finished files, and every output directory remembers the settings it was made
 with: a run never mixes frames of different settings (`--force` redoes them); files are renamed into
 place only when whole, so an interrupted run is simply started again. Looks change without
@@ -87,7 +87,7 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 |---|---|
 | `r0.sh` | capacity: time, GPU memory, export size and water-surface time at the target resolutions; A/B of the render fixes |
 | `r1.sh` | fixed physics at 2–3 mm, whitewater and wet maps, A/B of surface treatments, whitewater, wet surfaces, caustics, motion blur |
-| `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, sound events, camera paths, storyboards; the benchmarks on the frozen code |
+| `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, sound events, camera paths, storyboards; meanwhile A/B of whitewater, wet surfaces and bloom on r1's simulations; the benchmarks on the frozen code |
 | `r4.sh` | the scenes' current shots (framings edited after r2 need no new simulation), storyboards, every shot at half resolution with its sound, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
 | `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
 

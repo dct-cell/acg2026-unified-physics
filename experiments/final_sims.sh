@@ -2,7 +2,7 @@
 # refresh their render settings, e.g. shots framed after the previews, with scripts/sim.py --frames 0:
 # that refuses unless the options are the ones the frames were simulated with).
 BALLOON_R=${BALLOON_R:-0.001}
-BACKYARD_R=${BACKYARD_R:-0.002}
+BACKYARD_R=${BACKYARD_R:-0.0015}
 BALLOON_SIM=(scenes/balloon.py --set "radius=$BALLOON_R" --precision f64)
 BACKYARD_SIM=(scenes/backyard.py --set "radius=$BACKYARD_R" --precision f64)
 

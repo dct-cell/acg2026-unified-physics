@@ -1,0 +1,20 @@
+{
+ "name": "r2_check_balloon",
+ "res": [960, 540],
+ "samples": 128,
+ "sims": {"balloon": {"path": "out/r1_balloon_fade", "frames": [140, 165, 300, 372, 400, 470],
+                      "crop": [0.3, 0.25, 0.7, 0.75]}},
+ "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+ "variants": [
+  {"name": "final look", "look": ["experiments/looks/final_balloon.json"], "set": ["whitewater.dir=whitewater_r2"],
+   "timeline": "100:190:1,190:364:2,364:640:1"},
+  {"name": "whitewater x3", "look": ["experiments/looks/final_balloon.json"], "set": ["whitewater.dir=whitewater_r2_more"],
+   "timeline": "100:190:1,190:364:2,364:640:1"},
+  {"name": "no whitewater", "look": ["experiments/looks/final_balloon.json"], "set": ["whitewater.enabled=false"],
+   "timeline": "100:190:1,190:364:2,364:640:1"},
+  {"name": "no wet", "look": ["experiments/looks/final_balloon.json"], "set": ["whitewater.dir=whitewater_r2", "wet.enabled=false"],
+   "timeline": "100:190:1,190:364:2,364:640:1"},
+  {"name": "r1 bloom", "look": ["experiments/looks/final_balloon.json"], "set": ["whitewater.dir=whitewater_r2", "bloom.threshold=1"],
+   "timeline": "100:190:1,190:364:2,364:640:1"}
+ ]
+}

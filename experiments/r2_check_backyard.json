@@ -1,0 +1,20 @@
+{
+ "name": "r2_check_backyard",
+ "res": [960, 540],
+ "samples": 128,
+ "sims": {"backyard": {"path": "out/r1_backyard", "frames": [150, 252, 400, 435, 560],
+                       "crop": [0.25, 0.35, 0.75, 0.95]}},
+ "mesh": {"dir": "mesh_drops", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}},
+ "variants": [
+  {"name": "final look", "look": ["experiments/looks/final_backyard.json"], "set": ["whitewater.dir=whitewater_r2"],
+   "timeline": "42:160:2,160:470:1,470:600:2"},
+  {"name": "whitewater x3", "look": ["experiments/looks/final_backyard.json"], "set": ["whitewater.dir=whitewater_r2_more"],
+   "timeline": "42:160:2,160:470:1,470:600:2"},
+  {"name": "no whitewater", "look": ["experiments/looks/final_backyard.json"], "set": ["whitewater.enabled=false"],
+   "timeline": "42:160:2,160:470:1,470:600:2"},
+  {"name": "no wet", "look": ["experiments/looks/final_backyard.json"], "set": ["whitewater.dir=whitewater_r2", "wet.enabled=false"],
+   "timeline": "42:160:2,160:470:1,470:600:2"},
+  {"name": "r1 bloom", "look": ["experiments/looks/final_backyard.json"], "set": ["whitewater.dir=whitewater_r2", "bloom.threshold=1"],
+   "timeline": "42:160:2,160:470:1,470:600:2"}
+ ]
+}
