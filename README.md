@@ -88,6 +88,7 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r0.sh` | capacity: time, GPU memory, export size and water-surface time at the target resolutions; A/B of the render fixes |
 | `r1.sh` | fixed physics at 2–3 mm, whitewater and wet maps, A/B of surface treatments, whitewater, wet surfaces, caustics, motion blur |
 | `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, sound events, camera paths, storyboards; meanwhile A/B of whitewater, wet surfaces and bloom on r1's simulations; the benchmarks on the frozen code |
+| `r3.sh` | the backyard simulated again (its water wets the deck), the balloon's whitewater made again (the final looks' rates), then `final.sh` |
 | `r4.sh` | the scenes' current shots (framings edited after r2 need no new simulation), storyboards, every shot at half resolution with its sound, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
 | `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
 
