@@ -24,7 +24,7 @@ from acgsim import ti_setup  # noqa: E402
 ti_setup.init("gpu")
 from acgsim.scene import FLUID, Scene, SimParams  # noqa: E402
 from acgsim.world import World  # noqa: E402
-from scenes.balloon import DART_AXIS, dart  # noqa: E402
+from scenes.balloon import DART_AXIS, WATER, dart  # noqa: E402
 
 BALL = 0.075
 SPEED = 6.0
@@ -33,8 +33,7 @@ SPEED = 6.0
 def main(r: float, adhesion: float):
     d = 2.0 * r
     prm = SimParams(radius=r, fps=480, substeps=max(2, round(0.02 / r)), iterations=3, gravity=(0.0, 0.0, 0.0),
-                    domain_min=(-1, -1, -1), domain_max=(1, 1, 1), fluid_cohesion=0.15, fluid_wall_friction=0.08,
-                    fluid_adhesion=adhesion)
+                    domain_min=(-1, -1, -1), domain_max=(1, 1, 1), **WATER, fluid_adhesion=adhesion)
     sc = Scene(prm, "dart_check")
     k = int(np.ceil(BALL / d))
     g = np.stack(np.meshgrid(*[np.arange(-k, k + 1)] * 3, indexing="ij"), -1).reshape(-1, 3) * d
