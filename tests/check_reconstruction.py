@@ -9,7 +9,7 @@ Run:  .venv/bin/python tests/check_reconstruction.py
    surface curls under, a rounded rim one kernel wide), and a one-particle film on the plane comes
    out as a continuous sheet.
 3. Calm smoothing: a still water surface with particle-scale bumps comes out flatter; the same
-   surface with churning velocities is left as it is.
+   surface moving as a whole (a falling ball of water) is left as it is.
 4. Droplets: isolated particles leave the surface and are returned as droplets.
 """
 
@@ -107,16 +107,16 @@ def test_calm():
     top = slab[:, 2] > slab[:, 2].max() - 1.5 * D
     slab[top, 2] += rng.normal(0.0, 0.35 * R_P, top.sum()).astype(np.float32)  # particle-scale bumps
     still = np.zeros_like(slab)
-    churning = rng.normal(0.0, 1.0, slab.shape).astype(np.float32)
+    falling = np.tile(np.float32([0.3, 0.0, -3.0]), (len(slab), 1))  # moving as a whole, like the water ball
     middle = lambda v: (np.abs(v[:, 0]) < 0.08) & (np.abs(v[:, 1]) < 0.08) & (v[:, 2] > 0.1)  # noqa: E731
     tilts = {}
     for label, vel, kw in (("plain", still, {}), ("calm blur, still", still, {"calm_blur": 2.0}),
-                           ("calm blur, churning", churning, {"calm_blur": 2.0})):
+                           ("calm blur, falling", falling, {"calm_blur": 2.0})):
         s = reconstructor(len(slab), **kw).reconstruct(slab, vel, smooth=8)
         tilts[label] = tilt_p90(s, middle)
         print(f"{label:20s}: surface normals tilt p90 {tilts[label]:.2f} deg")
     assert tilts["calm blur, still"] < 0.6 * tilts["plain"], "calm water was not smoothed"
-    assert abs(tilts["calm blur, churning"] - tilts["plain"]) < 0.1 * tilts["plain"], "a splash was smoothed"
+    assert abs(tilts["calm blur, falling"] - tilts["plain"]) < 0.1 * tilts["plain"], "moving water was smoothed"
 
 
 def test_droplets():

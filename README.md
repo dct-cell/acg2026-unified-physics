@@ -19,7 +19,7 @@ a production pipeline that turns a simulation into finished, scored shots.
 | Solid ↔ solid | particle contacts with position-based friction | `acgsim/physics/contact.py` |
 | Colliders, emitters | analytic signed distances (plane, open box, sloped tub of revolution); emitters on moving nozzles (a watering can tipped by hand, its flow following the tilt) | `acgsim/physics/colliders.py`, `acgsim/scene.py` |
 | GPU execution | one kernel per solver step (ordered top-level loops), no host–GPU sync per substep; `--precision f64` for fine, fast runs | `acgsim/` |
-| Water surface | anisotropic kernels (Yu & Turk 2013) on the GPU, particles mirrored across colliders, calm water smoothed by activity, thin filaments and lone particles turned into droplets | `render/reconstruct.py` |
+| Water surface | anisotropic kernels (Yu & Turk 2013) on the GPU, particles mirrored across colliders, still water smoothed, thin filaments and lone particles turned into droplets | `render/reconstruct.py` |
 | Whitewater | spray, foam and bubbles from trapped air, wave crests and kinetic energy (Ihmsen et al. 2012), as a sequential GPU pass | `render/whitewater.py` |
 | Wet surfaces | first and last wetting time per texel of the deck and the tub, per body; the shader dries them | `render/wetmaps.py` |
 | Rendering | Blender 4.2 Cycles: latex thinning with stretch, motion blur from particle velocities, bloom, a grade applied at encoding | `render/blender/` |

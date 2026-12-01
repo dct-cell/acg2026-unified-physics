@@ -8,9 +8,11 @@ Per frame:
      rim, and a one-particle film on the deck becomes a continuous sheet. The mirrored field lies
      inside the solid, where its opaque surface hides it.
   2. statistics over the neighbourhood (radius R) of every particle: weighted mean and covariance
-     (weights 1 - (d/R)^3), neighbour count, and the activity a_i, the spread of the neighbours'
-     velocities about their mean. Calm water (at rest, or a body of water moving as a whole like the
-     falling water ball) has a_i at the solver's noise floor (cm/s); a splash has m/s.
+     (weights 1 - (d/R)^3), neighbour count, and the activity a_i, the speed of the water there (the
+     neighbours' mean velocity). Still water has a_i at the solver's noise floor (cm/s); a falling
+     ball, a splash or a stream has m/s. (The spread of the velocities about their mean is no measure:
+     water moving as a whole, the falling ball or a sheet thrown off a splash, has none of it, and
+     smoothed like still water it turns into jelly.)
   3. kernels (Yu & Turk): centre xbar = (1 - lambda) x + lambda mean; principal radii from the
      covariance's SVD, clamped to sigma_max / k_r and normalised to unit volume; particles with few
      neighbours get a smaller isotropic kernel. Particles with very few neighbours (droplets, and
@@ -277,7 +279,6 @@ class AnisotropicReconstructor:
             mean /= wsum
             vmean /= wsum
             cov = ti.Matrix.zero(float, 3, 3)
-            vvar = 0.0
             for off in ti.static(ti.grouped(ti.ndrange((-1, 2), (-1, 2), (-1, 2)))):
                 bk = g.bucket(c + off)
                 for k in range(g.bucket_start[bk], g.bucket_start[bk + 1]):
@@ -287,9 +288,8 @@ class AnisotropicReconstructor:
                         wt = 1.0 - (d / self.R) ** 3
                         e = self.x[j] - mean
                         cov += wt * e.outer_product(e)
-                        vvar += wt * (self.v[j] - vmean).norm_sqr()
             cov /= wsum
-            self.act[i] = ti.sqrt(vvar / wsum)
+            self.act[i] = vmean.norm()
             self.xbar[i] = (1.0 - self.lam) * xi + self.lam * mean
 
             sig = ti.Vector([1.0, 1.0, 1.0])
