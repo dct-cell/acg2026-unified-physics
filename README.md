@@ -87,6 +87,7 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, camera paths, storyboards; meanwhile A/B of whitewater, wet surfaces and bloom on r1's simulations; the benchmarks on the frozen code |
 | `r3.sh` | the backyard simulated again (its water wets the deck), the balloon's whitewater made again (the final looks' rates), then `final.sh` |
 | `r4.sh` | the scenes' current shots (framings edited after r2 need no new simulation), storyboards, every shot at half resolution, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
+| `r5.sh` | the balloon simulated again (it lands in the middle of the tub, in 20 cm of water), then `final.sh` with both clips' water surfaces and whitewater made again |
 | `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
 
 The final simulations' options live in `experiments/final_sims.sh` (`BALLOON_R`, `BACKYARD_R`: give
