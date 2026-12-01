@@ -30,7 +30,11 @@ ROOT = Path(__file__).resolve().parents[1]
 DART = ROOT / "assets/models/dart/dart.glb"            # python scripts/make_dart.py
 TUB_MODEL = ROOT / "assets/models/wooden_bucket_02/wooden_bucket_02.gltf"
 
-CENTER = np.array([0.0, 0.0, 1.4])
+# The balloon hangs off the tub's axis: the burst sends the water off at ~0.2 m/s towards +x and
+# ~0.07 m/s towards -y (measured at r = 1 and 2 mm; the latex peels away from the dart's side first),
+# so that it lands in the middle (within ~1 cm at r = 2 mm).
+BALLOON_X = -0.085
+CENTER = np.array([BALLOON_X, 0.03, 1.4])
 KNOT_ANGLE = 14.0          # degrees around the top that are tied off (pinned) ...
 KNOT_GATHER = 0.3          # ... and gathered to this fraction of their radius (the neck)
 THROW_TIME = 0.25
@@ -38,7 +42,7 @@ DART_START = CENTER + np.array([0.30, -0.06, 0.01])
 DART_SPEED = 6.0
 # the inside of the wooden tub (measured on its mesh): floor top, inner radius at the floor and the rim
 TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
-TUB_WATER = 0.24           # depth of the water standing in the tub (crown and jet rise above the rim)
+TUB_WATER = 0.20           # depth of the water standing in the tub: the crown stays in, the jet rises over the rim
 # The water (also of tests/check_dart.py): weak cohesion, which fades out in thin filaments so that the
 # water a solid drags along breaks up into drops instead of trailing a long thread
 WATER = {"fluid_cohesion": 0.15, "fluid_cohesion_fade": (0.2, 0.5), "fluid_wall_friction": 0.08}
@@ -54,24 +58,24 @@ DRESSING = [prop("potted_plant_02", -1.2, -1.25), prop("planter_box_02", 1.1, 1.
 # camera (azimuth ~ -145 deg): the replay and the tub shots look into it, so latex and water glow.
 SHOTS = [
     {"name": "pop", "frames": "100:200:1", "transition": "cut",  # the dart flies in from the right
-     "camera": {"mode": "static", "location": (-0.06, -0.95, 1.37), "target": (0.06, 0.0, 1.40), "lens": 60.0,
-                "fstop": 4.0}},
+     "camera": {"mode": "static", "location": (BALLOON_X - 0.06, -0.95, 1.37), "target": (BALLOON_X + 0.06, 0.0, 1.40),
+                "lens": 60.0, "fstop": 4.0}},
     {"name": "replay", "frames": "128:240:1", "transition": 0.3,  # backlit: the rubber peels, the dart exits
-     "camera": {"mode": "static", "location": (0.50, 0.78, 1.30), "target": (0.0, 0.0, 1.38), "lens": 55.0,
-                "fstop": 4.0}},
+     "camera": {"mode": "static", "location": (BALLOON_X + 0.50, 0.78, 1.30), "target": (BALLOON_X, 0.0, 1.38),
+                "lens": 55.0, "fstop": 4.0}},
     {"name": "fall", "frames": "190:364:2", "transition": "cut", "focus": "subject",  # 8x, following the water
      "camera": {"mode": "track", "subject": {"fluid_above": 0.45}, "offset": (-0.15, -0.95, 0.12),
                 "aim": (0.0, 0.0, -0.07), "lens": 45.0, "smooth": 0.02, "ease": 0.04, "fstop": 4.0}},
     {"name": "impact", "frames": "352:480:1", "transition": "cut",  # low, into the sun: crater and crown
      "camera": {"mode": "keys", "keys": [  # just high enough to see the water's surface over the near rim
-         {"frame": 352, "location": (0.60, 0.66, 0.52), "target": (0.0, 0.0, 0.38), "lens": 35.0},
-         {"frame": 480, "location": (0.52, 0.57, 0.50), "target": (0.0, 0.0, 0.38), "lens": 38.0}],
+         {"frame": 352, "location": (0.60, 0.66, 0.60), "target": (0.0, 0.0, 0.34), "lens": 35.0},
+         {"frame": 480, "location": (0.52, 0.57, 0.58), "target": (0.0, 0.0, 0.34), "lens": 38.0}],
          "fstop": 5.6}},
     {"name": "crown", "frames": "362:470:1", "transition": 0.3,  # replay from above
-     "camera": {"mode": "static", "location": (-0.30, -0.62, 1.00), "target": (0.0, 0.0, 0.30), "lens": 42.0,
+     "camera": {"mode": "static", "location": (-0.30, -0.62, 1.00), "target": (0.0, 0.0, 0.26), "lens": 42.0,
                 "fstop": 5.6}},
     {"name": "jet", "frames": "470:640:1", "transition": "cut",  # the crater collapses into a central jet
-     "camera": {"mode": "static", "location": (-0.55, -0.75, 0.40), "target": (0.02, 0.0, 0.42), "lens": 40.0,
+     "camera": {"mode": "static", "location": (-0.55, -0.75, 0.58), "target": (0.0, 0.0, 0.36), "lens": 40.0,
                 "fstop": 5.6}},
 ]
 
@@ -180,14 +184,15 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
     knot_top = k1.mean(axis=0) + np.array([0.0, 0.0, 0.004])
     sc.render = garden(
         preview_camera={"pos": (1.3, -2.2, 1.2), "look": (0.0, 0.0, 0.85)},  # the balloon and the tub
-        camera={"location": (-0.05, -0.85, 1.4), "target": (0.03, 0.0, 1.4), "lens": 50.0, "fstop": 2.8},
+        camera={"location": (BALLOON_X - 0.05, -0.85, 1.4), "target": (BALLOON_X + 0.03, 0.0, 1.4), "lens": 50.0,
+                "fstop": 2.8},
         camera_keys=[  # on the balloon until the water falls, then down with it into the tub
-            {"frame": 175, "location": (-0.05, -0.85, 1.4), "target": (0.03, 0.0, 1.4), "lens": 50.0},
+            {"frame": 175, "location": (BALLOON_X - 0.05, -0.85, 1.4), "target": (BALLOON_X + 0.03, 0.0, 1.4),
+             "lens": 50.0},
             {"frame": 370, "location": (-0.3, -1.0, 1.08), "target": (0.0, 0.0, 0.24), "lens": 35.0},
             {"frame": 640, "location": (-0.25, -0.92, 1.02), "target": (0.0, 0.0, 0.26), "lens": 37.0},
         ],
         shots=SHOTS,
-        audio={"materials": {"dart": "dart"}},
         sun={"elevation": 42.0},  # a low sun would leave the water in the tub in the shadow of its wall
         cloth={"style": "latex", "color": (0.24, 0.0, 0.003), "stretched_color": (0.42, 0.0, 0.004),
                "roughness": 0.3, "translucency": 0.25, "thickness": 0.0006},  # relaxed rubber 0.6 mm thick

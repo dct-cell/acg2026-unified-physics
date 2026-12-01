@@ -1,6 +1,5 @@
 {
  "surface": {"dir": "mesh_final", "ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6},
  "whitewater": {"enabled": true, "params": {"k_ta": 800, "k_wc": 800}},
- "wet": {"enabled": true},
- "motion_blur": {"enabled": true}
+ "wet": {"enabled": true}
 }
