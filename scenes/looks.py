@@ -21,8 +21,8 @@ _GARDEN = {
               "thickness": 0.004, "wet_darken": 0.3, "translucency": 0.2, "stripe_repeats": 1.0,
               "stripes": HAMMOCK_STRIPES},
     "water": {"absorption": (0.75, 0.92, 0.9), "density": 1.2},
-    # subtle finishing: highlights glow a little, and (when encoded) warmer midtones, soft corners, grain
-    "bloom": {"share": 0.04, "threshold": 1.0, "size": 7},
+    # subtle finishing: sun glints glow a little, and (when encoded) warmer midtones, soft corners, grain
+    "bloom": {"share": 0.04, "threshold": 30.0, "size": 7},
     "grade": {"warmth": 0.03, "vignette": 0.3, "grain": 2.5},
 }
 

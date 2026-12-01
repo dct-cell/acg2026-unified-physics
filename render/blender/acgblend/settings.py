@@ -70,8 +70,9 @@ DEFAULTS = {
               "ambience": True,       # the garden under everything (a recording, else synthesised)
               "gains": {}},           # dB per kind of sound, e.g. {"bubbles": -6} (audio/mix.py LEVELS)
     "bloom": {"share": 0.0,           # glow around highlights (compositor Glare, on the scene-linear image):
-              "threshold": 1.0,       # share of glare in the result (0: off), brightness it starts at,
-              "size": 7},             # and its reach (6-9)
+              "threshold": 30.0,      # share of glare in the result (0: off), brightness it starts at
+              "size": 7},             # (in the garden's sun a white surface is ~14, glints of the sun on
+                                      # water or wet surfaces 100-10000: only glints glow), its reach (6-9)
     "grade": {"warmth": 0.0,          # applied when the frames are encoded (scripts/make_video.py), so it
               "vignette": 0.0,        # can change without rendering again: red up and blue down by this
               "grain": 0.0},          # share, darker corners (radians, ~0.3 subtle), film grain (~3)
