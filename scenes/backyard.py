@@ -136,7 +136,14 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Sce
         iterations=2,
         domain_min=(-2.4, -2.4, -0.02),
         domain_max=(2.4, 2.4, 2.0),
-        fluid_wall_friction=0.08,
+        # The water wets the deck: the deck adds the density missing behind it, pulls the water with
+        # the adhesion (which the ducks get too, as with cohesion before the two were split) and holds
+        # it with more friction. A spill then stays one puddle; without, a film one or two particles
+        # thick tears into a lace of rivulets (1.7 l at r = 1.5 mm: 0.9 m across with 17 cm2 of holes,
+        # against 4.8 m across with 2.4 m2 of holes; without the adhesion or the friction it still tears).
+        fluid_wall_density=True,
+        fluid_adhesion=0.15,
+        fluid_wall_friction=0.3,
         fluid_cohesion=0.15,
         xsph=48.0,
         settle_time=0.7,     # the pre-roll: the hammock comes to rest before the first shot

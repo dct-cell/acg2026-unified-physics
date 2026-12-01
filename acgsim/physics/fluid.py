@@ -42,8 +42,9 @@ The wall is immovable (no reaction); compression pushes water off it, tension fo
 rule (la), so with fluid_adhesion = 0 a wall never pulls water. (A continuum half-space instead
 overestimates the missing density at s = r by 14 % of itself: the first layer then starts with
 2.6 % compression, a shock.) Measured at r = 3 mm, it did not calm the start of still water in the
-tub (that noise floor, ~3 cm/s, is the PBF solve's own) nor change how two-layer films on the deck
-spread or tear, so it stays an option for A/B comparisons in full scenes.
+tub (that noise floor, ~3 cm/s, is the PBF solve's own). Alone it does not keep a film on the deck
+from tearing into a lace of rivulets either; with adhesion (the wall pulls the water) and more wall
+friction it does: the water wets the deck and a spill stays one puddle (scenes/backyard.py).
 """
 
 import math
