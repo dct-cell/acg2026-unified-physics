@@ -131,6 +131,10 @@ def test_files():
         m = read_ply(Path(tmp) / "m.ply")
         assert np.array_equal(m["vertices"], v) and np.array_equal(m["faces"], f)
         assert np.array_equal(m["normals"], n) and np.array_equal(m["velocity"], vel) and np.array_equal(m["age"], age)
+        none = np.zeros((0, 3), np.float32)  # a frame without water (before the pour)
+        write_ply(Path(tmp) / "e.ply", none, none.astype(np.int32), none, {"velocity": none})
+        m = read_ply(Path(tmp) / "e.ply")
+        assert m["vertices"].shape == m["faces"].shape == m["velocity"].shape == (0, 3)
 
         w = FrameWriter(Path(tmp) / "frames")
         for k in (3, 7, 12):  # sparse export

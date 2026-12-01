@@ -103,7 +103,9 @@ def write_ply(path, verts, faces, normals=None, attributes=None) -> None:
         normals = np.asarray(normals, np.float32)
         cols.update(nx=normals[:, 0], ny=normals[:, 1], nz=normals[:, 2])
     for name, values in (attributes or {}).items():
-        values = np.asarray(values, np.float32).reshape(n, -1)
+        values = np.asarray(values, np.float32)
+        if values.ndim == 1:  # (not reshape(n, -1): an empty mesh has no columns to infer)
+            values = values[:, None]
         if values.shape[1] == 1:
             cols[name] = values[:, 0]
         else:
