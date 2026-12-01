@@ -190,6 +190,23 @@ def fabric_material(c):
     return mat
 
 
+def shadow_pass(mat, tint=(1.0, 1.0, 1.0)):
+    """Let shadow rays through the material's surface, tinted (grey: it blocks some light). A refractive
+    surface casts a black shadow unless caustics are traced: the light it refracts would be missing."""
+    nt = mat.node_tree
+    out = next(n for n in nt.nodes if n.bl_idname == "ShaderNodeOutputMaterial")
+    surface = out.inputs["Surface"].links[0].from_socket
+    path = nt.nodes.new("ShaderNodeLightPath")
+    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
+    transp.inputs["Color"].default_value = (*tint, 1.0)
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs["Fac"])
+    nt.links.new(surface, mix.inputs[1])
+    nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
 def water_material(w):
     """Clear water: a smooth dielectric surface (IOR 1.333) around an absorbing volume.
 
@@ -208,18 +225,9 @@ def water_material(w):
     bsdf.inputs["Roughness"].default_value = 0.0
     bsdf.inputs["IOR"].default_value = 1.333
     bsdf.inputs["Transmission Weight"].default_value = 1.0
-    if w["shadows"] == "caustics":
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    else:
-        path = nt.nodes.new("ShaderNodeLightPath")
-        transp = nt.nodes.new("ShaderNodeBsdfTransparent")
-        tint = w["absorption"] if w["shadows"] == "tinted" else (1.0, 1.0, 1.0)
-        transp.inputs["Color"].default_value = (*tint, 1.0)
-        mix = nt.nodes.new("ShaderNodeMixShader")
-        nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs["Fac"])
-        nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
-        nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
-        nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    if w["shadows"] != "caustics":
+        shadow_pass(mat, w["absorption"] if w["shadows"] == "tinted" else (1.0, 1.0, 1.0))
     vol = nt.nodes.new("ShaderNodeVolumeAbsorption")
     vol.inputs["Color"].default_value = (*w["absorption"], 1.0)
     vol.inputs["Density"].default_value = w["density"]
@@ -228,17 +236,8 @@ def water_material(w):
 
 
 def glass_material():
-    mat = principled("Glass", color=(0.97, 0.99, 1.0), roughness=0.02, IOR=1.5)
-    nt = mat.node_tree
-    nt.nodes["Principled BSDF"].inputs["Transmission Weight"].default_value = 1.0
-    path = nt.nodes.new("ShaderNodeLightPath")
-    transp = nt.nodes.new("ShaderNodeBsdfTransparent")
-    mix = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs["Fac"])
-    nt.links.new(nt.nodes["Principled BSDF"].outputs["BSDF"], mix.inputs[1])
-    nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
-    nt.links.new(mix.outputs["Shader"], nt.nodes["Material Output"].inputs["Surface"])
-    return mat
+    return shadow_pass(principled("Glass", color=(0.97, 0.99, 1.0), roughness=0.02, IOR=1.5,
+                                  **{"Transmission Weight": 1.0}))
 
 
 def adjust_materials(overrides):
@@ -275,22 +274,24 @@ def adjust_materials(overrides):
 
 
 def spray_material():
-    """A drop of water: clear, smooth, refractive (no volume: drops are a millimetre across)."""
-    return principled("Spray", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.333, **{"Transmission Weight": 1.0})
+    """A drop of water: clear, smooth, refractive (no volume: drops are a millimetre across), with the
+    water's light shadow."""
+    return shadow_pass(principled("Spray", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.333,
+                                  **{"Transmission Weight": 1.0}))
 
 
 def foam_material(color):
-    """Foam: water full of tiny bubbles, white and diffuse with some light scattered through it."""
-    mat = principled("Foam", color=tuple(color), roughness=0.6, **{"Subsurface Weight": 0.3,
-                                                                  "Subsurface Radius": (0.002, 0.002, 0.002)})
-    return mat
+    """Foam: a froth of tiny bubbles, white where it scatters light and partly see-through, with a
+    light shadow (it blocks some of the light, not all of it)."""
+    return shadow_pass(principled("Foam", color=tuple(color), roughness=0.4, IOR=1.333,
+                                  **{"Transmission Weight": 0.6}), (0.6, 0.6, 0.6))
 
 
 def bubble_material():
     """An air bubble under water. Cycles does not track the medium a ray is in, so the bubble's surface
     gets the relative index of refraction of air in water, 1 / 1.333."""
-    return principled("Bubble", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.0 / 1.333,
-                      **{"Transmission Weight": 1.0})
+    return shadow_pass(principled("Bubble", color=(1.0, 1.0, 1.0), roughness=0.0, IOR=1.0 / 1.333,
+                                  **{"Transmission Weight": 1.0}))
 
 
 def speed_material(top=4.0):
