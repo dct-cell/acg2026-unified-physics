@@ -51,7 +51,9 @@ CELL = 0.06          # m: impact particles in touching cells of this size are on
 POUR_WINDOW = 0.6    # s: water this young (from an emitter) is the pour
 HIT_ACCEL = 30.0     # m/s^2 beyond gravity: a body hit something
 SAMPLES = 64         # bubbles and drops kept per frame (the others are represented by a weight)
-VERSION = 2          # of the detectors: events.json made by another version is detected again
+VERSION = 3          # of the detectors: events.json made by another version is detected again
+BUBBLE_SCALE = 6.7   # the render size of a diffuse particle (0.15-0.6 mm) stands for entrained bubbles of
+                     # 1-4 mm, whose notes (0.8-3 kHz) are what splashes sound like
 COLUMNS = {
     "impacts": ["t", "x", "y", "z", "power", "energy", "mass", "speed", "surface"],
     "pour": ["t", "x", "y", "z", "power", "energy", "mass", "speed", "surface"],
@@ -243,10 +245,8 @@ class Detector:
                 keep, weight = self._sample(len(bubbles))
                 for k in bubbles[keep]:
                     x = ww["x"][new][k]
-                    # the render size of a diffuse particle (0.4-1.5 mm) stands for entrained bubbles
-                    # of 1-4 mm, whose notes (0.8-3 kHz) are what splashes sound like
                     self.out["bubbles"].append([round(t, 6), *np.round(x, 4).tolist(),
-                                                float(2.5 * ww["size"][new][k]), weight])
+                                                float(BUBBLE_SCALE * ww["size"][new][k]), weight])
         n = len(ww.get("drops_speed", []))
         if n:
             keep, weight = self._sample(n)
