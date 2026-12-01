@@ -39,9 +39,10 @@ DEFAULTS = {
               "texture": "fabric_pattern_07", "tint": None, "uv_scale": 3.0, "sheen": 0.5,
               "roughness": None, "thickness": 0.003, "wet_darken": 0.0, "translucency": 0.0,
               "stripes": None, "stripe_repeats": 3.0, "weave_gain": 1.4, "color": (0.8, 0.05, 0.03),
-              "stretched_color": None},  # latex: colour when stretched 4x; "color", "thickness" are then
-                                      # the relaxed rubber's, and colour, thickness and translucency
-                                      # follow the local stretch (acgblend/materials.py latex_material)
+              "stretched_color": None},  # latex: colour when stretched 4x; "color" is then the relaxed
+                                      # rubber's, and colour and translucency follow the local stretch
+                                      # (acgblend/materials.py latex_material); the shell is "thickness"
+                                      # thick throughout (acgblend/dynamic.py ClothView)
     "posts": [],                      # [[x, y, top_z], ...] wooden posts holding pinned corners
     "rigging": None,                  # {"offset", "rope", "ring"}: posts moved out by offset (m), the
                                       # corners hanging from them by ropes (radius) and steel rings

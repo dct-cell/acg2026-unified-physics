@@ -36,8 +36,9 @@ def triangle_areas(x, tris):
 
 class ClothView:
     """A cloth as a mesh with thickness. Latex also gets its local area stretch (attribute "stretch",
-    for its material) and gets thinner where it is stretched: rubber keeps its volume, so the
-    solidify thickness ("thickness" of the relaxed rubber) is scaled by 1 / stretch."""
+    for its material). Its shell keeps the relaxed rubber's thickness even where the real one is
+    stretched thinner: the water surface is reconstructed just inside the latex, and a thinner shell
+    would let it show through."""
 
     def __init__(self, ci, tris, x0, c, pre_tension=1.0):
         self.ci = ci
@@ -54,21 +55,15 @@ class ClothView:
         self.latex = c["style"] == "latex"
         if self.latex:  # the rubber's rest shape is the initial one scaled by pre_tension
             self.rest_area = triangle_areas(np.asarray(x0, np.float64), tris) * pre_tension ** 2
-            self.solidify.thickness_vertex_group = 0.0
         self._attributes()
         sub = self.obj.modifiers.new("Subdivision", "SUBSURF")
         sub.levels = sub.render_levels = 1
 
     def _attributes(self):
-        """Per-vertex data of the material and the modifiers. Rebuilding the geometry drops them, the
-        names of vertex groups too (they live in the mesh), and a modifier only takes the name of a
-        group that exists."""
+        """Per-vertex data of the material (rebuilding the geometry drops it)."""
         self.mesh.attributes.new("wet", "FLOAT", "POINT")
         if self.latex:
             self.mesh.attributes.new("stretch", "FLOAT", "POINT")
-            if "thickness" not in self.obj.vertex_groups:
-                self.obj.vertex_groups.new(name="thickness")
-            self.solidify.vertex_group = "thickness"
 
     def _planar_uv(self, x0, tris):
         uv = self.mesh.uv_layers.new(name="UV")
@@ -95,19 +90,13 @@ class ClothView:
             set_velocity(self.mesh, fr[f"cloth{self.ci}_v"])
         self.mesh.update()
 
-
     def _stretch(self, x, alive):
-        """Area stretch at every vertex (over its intact triangles, area weighted): the material's
-        "stretch" and the solidify weight 1 / stretch, in 32 steps (one vertex group call each)."""
+        """Area stretch at every vertex (over its intact triangles, area weighted), for the material."""
         tris = self.tris[alive]
         now = np.bincount(tris.ravel(), np.repeat(triangle_areas(x, tris), 3), minlength=len(x))
         rest = np.bincount(tris.ravel(), np.repeat(self.rest_area[alive], 3), minlength=len(x))
         stretch = np.where(rest > 0.0, now / np.maximum(rest, 1e-15), 1.0)
         self.mesh.attributes["stretch"].data.foreach_set("value", stretch.astype(np.float32))
-        weight = np.round(np.clip(1.0 / stretch, 1.0 / 32, 1.0) * 32) / 32
-        group = self.obj.vertex_groups["thickness"]
-        for w in np.unique(weight):
-            group.add(np.nonzero(weight == w)[0].tolist(), float(w), "REPLACE")
 
 
 class RigidViews:
