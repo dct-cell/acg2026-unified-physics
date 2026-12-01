@@ -190,7 +190,6 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True) -> Sce
             {"frame": 600, "location": (0.0, -2.5, 0.95), "target": (0.3, -0.2, 0.25), "lens": 36.0},
         ],
         shots=SHOTS,
-        audio={"materials": {"duck": "rubber"}},
         posts=[[float(x), float(y), POST_HEIGHT] for x, y, _ in c1],
         rigging={"offset": 0.08, "rope": 0.0055, "ring": 0.022},
         props=[{"path": str(CAN.relative_to(ROOT)), "matrix": can.matrix(0.0).tolist(), "remove": ROSE,

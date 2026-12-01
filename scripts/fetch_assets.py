@@ -4,7 +4,7 @@
     python scripts/fetch_assets.py --check   only list what is missing (no network; exit 1 if any)
 
 Files land in assets/{hdri,textures,models}/ (git-ignored; re-run to restore them). The dart is made
-by scripts/make_dart.py; the optional sound recordings are listed by audio/library.py.
+by scripts/make_dart.py.
 """
 
 import json
@@ -101,15 +101,9 @@ def main():
 
 
 def credits() -> str:
-    """assets/CREDITS.md: the Poly Haven assets, and the Freesound recordings the sound may use."""
-    sys.path.insert(0, str(ROOT))
-    from audio.library import RECORDINGS
-
+    """assets/CREDITS.md: the Poly Haven assets."""
     return ("# Third-party assets\n\nAll HDRIs, textures and models are from Poly Haven (https://polyhaven.com), "
-            "licensed CC0.\n\n" + "\n".join(f"- {n}" for n in [*HDRIS, *TEXTURES, *MODELS]) + "\n\n"
-            "Sound recordings (optional, see audio/library.py) are from Freesound (https://freesound.org), "
-            "licensed CC0.\n\n" + "\n".join(f"- \"{r.title}\" by {r.user}, {r.url}: {r.use}"
-                                            for r in RECORDINGS.values()) + "\n")
+            "licensed CC0.\n\n" + "\n".join(f"- {n}" for n in [*HDRIS, *TEXTURES, *MODELS]) + "\n")
 
 
 if __name__ == "__main__":

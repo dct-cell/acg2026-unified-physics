@@ -11,8 +11,8 @@
 # 2. the final simulations, in double precision, exporting only the frames the shots show; beside
 #    them, on r1's simulations (if they are there): whitewater, wet surfaces and bloom as they are
 #    now, side by side with more whitewater, none, no wet surfaces and r1's bloom
-# 3. per simulation: whitewater and wet maps (sequential passes), sound events, camera paths and a
-#    storyboard of every shot; make_video.py reuses all of it (its stamps match)
+# 3. per simulation: whitewater and wet maps (sequential passes), camera paths and a storyboard of
+#    every shot; make_video.py reuses all of it (its stamps match)
 # 4. the benchmarks on the frozen code (scripts/bench.py, alone on the machine: CPU timings too),
 #    for the report: bench/results and bench/figs, also copied into renders/ab/r2/bench
 # Everything to look at ends up in renders/ab/r2 (a few MB): copy that folder back.
@@ -67,8 +67,7 @@ for s in balloon backyard; do
 done
 waitall
 for s in balloon backyard; do
-    bg 0 "events_$s.log" $PY audio/events.py "out/${s}_final"
-    bg 1 "camera_$s.log" $PY render/camera_track.py "out/${s}_final"
+    bg 0 "camera_$s.log" $PY render/camera_track.py "out/${s}_final"
 done
 waitall
 for s in balloon backyard; do
@@ -76,7 +75,7 @@ for s in balloon backyard; do
 done
 grep -h "done:" "$OUT"/sim_*.log > "$OUT/sim_summary.txt" 2>/dev/null
 for s in balloon backyard; do echo "out/${s}_final $(du -sh "out/${s}_final/frames" | cut -f1)"; done > "$OUT/export_size.txt"
-tail -n 3 "$OUT"/check_*.log "$OUT"/events_*.log > "$OUT/checks_summary.txt" 2>/dev/null
+tail -n 3 "$OUT"/check_*.log > "$OUT/checks_summary.txt" 2>/dev/null
 CUDA_VISIBLE_DEVICES=0 $PY scripts/bench.py all > "$OUT/bench.log" 2>&1 || echo "the benchmarks failed: see $OUT/bench.log"
 mkdir -p "$OUT/bench" && cp -r bench/results bench/figs "$OUT/bench/"
 echo "done: copy $OUT back"

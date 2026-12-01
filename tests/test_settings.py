@@ -39,10 +39,11 @@ def test_merge():
             raise AssertionError(f"{bad} must fail")
         except KeyError:
             pass
-    opened = deep_merge({"audio": {"gains": {}, "pitch": 0.5}}, {"audio": {"gains": {"bubbles": -6}}})
-    assert opened["audio"]["gains"] == {"bubbles": -6}  # an empty dict is an open mapping
+    ww = {"whitewater": {"params": {}, "size_scale": 1.0}}
+    opened = deep_merge(ww, {"whitewater": {"params": {"k_ta": 800}}})
+    assert opened["whitewater"]["params"] == {"k_ta": 800}  # an empty dict is an open mapping
     try:
-        deep_merge({"audio": {"gains": {}, "pitch": 0.5}}, {"audio": {"pich": 0.4}})
+        deep_merge(ww, {"whitewater": {"size_scal": 2.0}})
         raise AssertionError("misspelt key next to an open mapping must fail")
     except KeyError:
         pass
@@ -87,15 +88,14 @@ def test_shots():
     assert resolve(scene)["exposure"] == 0.2
     cfg = resolve(scene, shot="close")
     assert cfg["exposure"] == 1.0 and cfg["water"]["density"] == 3.0
-    assert resolve({}, assignments=["audio.gains.bubbles=-6"])["audio"]["gains"] == {"bubbles": -6}
+    assert resolve({}, assignments=["whitewater.params.k_ta=800"])["whitewater"]["params"] == {"k_ta": 800}
     with tempfile.TemporaryDirectory() as tmp:  # an open mapping stays open once a layer has filled it
-        look = Path(tmp) / "gains.json"
-        look.write_text(json.dumps({"audio": {"materials": {"ball": "rubber"}, "gains": {"drops": 2}}}))
-        cfg = resolve({"audio": {"materials": {"dart": "dart"}, "gains": {"bubbles": -6}}}, looks=[look, look])
-        assert cfg["audio"]["materials"] == {"dart": "dart", "ball": "rubber"}
-        assert cfg["audio"]["gains"] == {"bubbles": -6, "drops": 2}
+        look = Path(tmp) / "rates.json"
+        look.write_text(json.dumps({"whitewater": {"params": {"k_wc": 600}}}))
+        cfg = resolve({"whitewater": {"params": {"k_ta": 800}}}, looks=[look, look])
+        assert cfg["whitewater"]["params"] == {"k_ta": 800, "k_wc": 600}
         try:
-            resolve({"audio": {"materials": {"dart": "dart"}}}, assignments=["audio.pich=0.4"])
+            resolve({"whitewater": {"params": {"k_ta": 800}}}, assignments=["whitewater.size_scal=2"])
             raise AssertionError("a misspelt key next to an open mapping must fail")
         except KeyError:
             pass
@@ -113,7 +113,7 @@ def test_shots():
     from render.blender.acgblend.settings import frame_settings
 
     base = frame_settings(resolve(scene, shot="close"), "close")
-    for change in ("audio.pitch=0.4", "grade.vignette=0.5", "audio.gains.bubbles=-6"):
+    for change in ("grade.vignette=0.5", "grade.grain=3.0"):
         assert frame_settings(resolve(scene, assignments=[change], shot="close"), "close") == base, change
     assert frame_settings(resolve(scene, assignments=["exposure=0.7"], shot="close"), "close") != base
     print("shots ok")

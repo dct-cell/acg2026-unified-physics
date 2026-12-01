@@ -19,7 +19,7 @@ PLAN.md
 assets/hdri/
 assets/textures/
 assets/models/
-# CC0 recordings downloaded by hand (python audio/library.py)
+# sound recordings an earlier version used (not in git)
 assets/audio/
 
 # OS / IDE

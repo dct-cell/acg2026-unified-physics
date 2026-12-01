@@ -64,12 +64,6 @@ DEFAULTS = {
                     "shutter": 0.5},  # by keyframes; open for this share of the time between video frames
     "cycles": {"adaptive_threshold": 0.005, "clamp_indirect": 8.0, "blur_glossy": 0.5,
                "animated_seed": True},  # a new noise pattern every frame (a fixed one sticks to the screen)
-    "audio": {"materials": {},        # the soundtrack (audio/): body name prefix -> how it sounds hitting
-                                      # something ("rubber", "wood", "metal", "dart"; else from its density)
-              "pitch": 0.5,           # slow motion plays sounds slowdown^-pitch lower and longer (0.5:
-                                      # 16x slow motion sounds two octaves down)
-              "ambience": True,       # the garden under everything (a recording, else synthesised)
-              "gains": {}},           # dB per kind of sound, e.g. {"bubbles": -6} (audio/mix.py LEVELS)
     "bloom": {"share": 0.0,           # glow around highlights (compositor Glare, on the scene-linear image):
               "threshold": 30.0,      # share of glare in the result (0: off), brightness it starts at
               "size": 7},             # (in the garden's sun a white surface is ~14, glints of the sun on
@@ -126,7 +120,7 @@ def _assign(cfg: dict, dotted: str, value) -> None:
         if cfg[key] is None:
             cfg[key] = {}
         cfg[key][rest] = value
-    elif parent and _default(parent) == {}:  # an open mapping, e.g. audio.gains.bubbles=-6
+    elif parent and _default(parent) == {}:  # an open mapping, e.g. whitewater.params.k_ta=800
         node = cfg
         for k in parent.split("."):
             node = node[k]
@@ -174,13 +168,13 @@ def resolve(scene_render: dict, looks=(), assignments=(), shot: str = None) -> d
     return cfg
 
 
-NOT_IN_FRAMES = ("grade", "audio", "preview_camera", "shots")  # encoding, the sound, the live viewer, the edit
+NOT_IN_FRAMES = ("grade", "preview_camera", "shots")  # encoding, the live viewer, the edit
 
 
 def frame_settings(cfg: dict, shot: str = None) -> dict:
     """The settings the rendered frames depend on (for their stamp): not the grade (applied when the
-    frames are encoded), the sound or the live viewer's camera, and of the shot list only the camera
-    of the shot being rendered."""
+    frames are encoded) or the live viewer's camera, and of the shot list only the camera of the shot
+    being rendered."""
     own = find_shot(cfg, shot) if shot else {}
     return {**{k: v for k, v in cfg.items() if k not in NOT_IN_FRAMES},
             "shot": {"camera": own.get("camera"), "focus": own.get("focus")}}

@@ -5,7 +5,7 @@ simulation side by side with its render, and credits.
         --particles renders/balloon_particles --split balloon:impact --author "Your Name" \
         --out renders/film.mp4
 
-The clips are what make_video.py --shots makes: <clip>.mp4 (with its sound), <clip>.edit.json and the
+The clips are what make_video.py --shots makes: <clip>.mp4, <clip>.edit.json and the
 frames of every shot in <clip>/<shot>/. The split screen needs the same shot rendered as particles:
     python scripts/make_video.py out/balloon --shots impact --look experiments/looks/particles.json \
         --res 1920 1080 --samples 128 --gpus 8 --out renders/balloon_particles
@@ -16,20 +16,15 @@ languages (the default, DejaVu Sans, comes with matplotlib).
 import argparse
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from acgsim.export import frame_files, load_meta, npz_shape  # noqa: E402
-from audio import synth  # noqa: E402
-from audio.library import RECORDINGS, Library  # noqa: E402
-from audio.mix import GARDEN_LUFS, db, loudness  # noqa: E402
 from make_video import ffmpeg, grade_filters  # noqa: E402
 from render.blender.acgblend.settings import resolve  # noqa: E402
 from render.edit import Edit  # noqa: E402
@@ -60,8 +55,8 @@ FILM = {
         },
     },
     "split": ("SIMULATION", "RENDER  ·  Blender Cycles"),
-    "credits": ["Simulation, rendering and sound: {author}", "Taichi  ·  Blender Cycles  ·  NumPy and SciPy",
-                "Models, textures and skies: Poly Haven (CC0)", "{sounds}", "ACG 2026"],
+    "credits": ["Simulation and rendering: {author}", "Taichi  ·  Blender Cycles  ·  NumPy and SciPy",
+                "Models, textures and skies: Poly Haven (CC0)", "ACG 2026"],
 }
 
 
@@ -129,43 +124,19 @@ def note(label, text, type_):
     return img
 
 
-# ------------------------------------------------------------------------------------------ sound
-def has_audio(video):
-    import imageio_ffmpeg
-
-    probe = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(video)], capture_output=True, text=True)
-    return "Audio:" in probe.stderr
-
-
-def garden_wav(seconds, path, rng):
-    """The garden for a card: the recording if it is there, else synthesised, at GARDEN_LUFS + 6."""
-    n = int(seconds * synth.SR)
-    bed = Library(["garden"]).bed("garden")
-    air = np.resize(bed, (n, 2)) if bed is not None else \
-        np.stack([synth.garden(synth.SR, n, rng), synth.garden(synth.SR, n, rng)], 1)
-    air = air * db(GARDEN_LUFS + 6.0 - loudness(air))
-    from scipy.io import wavfile
-
-    wavfile.write(path, synth.SR, air.astype(np.float32))
-
-
 # ------------------------------------------------------------------------------------------ segments
-ENCODE = ["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(FPS),
-          "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2"]
+ENCODE = ["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 
 
 def fades(seconds, fade=0.5):
-    return (f"fade=t=in:st=0:d={fade},fade=t=out:st={seconds - fade:.3f}:d={fade}",
-            f"afade=t=in:st=0:d={fade},afade=t=out:st={seconds - fade:.3f}:d={fade}")
+    return f"fade=t=in:st=0:d={fade},fade=t=out:st={seconds - fade:.3f}:d={fade}"
 
 
-def still_segment(img, seconds, target, tmp, rng):
-    png, wav = Path(tmp) / f"{target.stem}.png", Path(tmp) / f"{target.stem}.wav"
+def still_segment(img, seconds, target, tmp):
+    png = Path(tmp) / f"{target.stem}.png"
     img.save(png)
-    garden_wav(seconds, wav, rng)
-    vf, af = fades(seconds)
-    ffmpeg(["-loop", "1", "-t", f"{seconds:.3f}", "-framerate", FPS, "-i", png, "-i", wav, "-vf", f"{vf},format=yuv420p",
-            "-af", af, "-shortest", *ENCODE, target])
+    ffmpeg(["-loop", "1", "-t", f"{seconds:.3f}", "-framerate", FPS, "-i", png,
+            "-vf", f"{fades(seconds)},format=yuv420p", *ENCODE, target])
 
 
 def clip_segment(clip, notes, target, tmp, type_):
@@ -188,15 +159,8 @@ def clip_segment(clip, notes, target, tmp, type_):
                      f"fade=t=out:st={b - 0.4:.3f}:d=0.4:alpha=1[n{k}]")
         chain.append(f"{last}[n{k}]overlay=x=80:y=H-h-80:enable='between(t,{a:.3f},{b:.3f})'[v{k}]")
         last = f"[v{k}]"
-    vf, af = fades(edit.length)
-    chain.append(f"{last}{vf},format=yuv420p[out]")
-    if has_audio(video):
-        audio = ["-map", "0:a:0", "-af", af]
-    else:  # a clip made with --no-audio: silence, so that every part has a sound track for the join
-        inputs += ["-f", "lavfi", "-t", f"{edit.length:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
-        audio = ["-map", f"{k + 1}:a:0"]
-    ffmpeg([*inputs, "-filter_complex", ";".join(chain), "-map", "[out]", *audio, "-t", f"{edit.length:.3f}",
-            *ENCODE, target])
+    chain.append(f"{last}{fades(edit.length)},format=yuv420p[out]")
+    ffmpeg([*inputs, "-filter_complex", ";".join(chain), "-map", "[out]", "-t", f"{edit.length:.3f}", *ENCODE, target])
 
 
 def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, type_):
@@ -229,14 +193,9 @@ def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, typ
         img = Image.alpha_composite(img.convert("RGBA"), labels).convert("RGB")
         img.save(seq / f"{k:05d}.png")
     seconds = len(frames) / FPS
-    vf, af = fades(seconds)
     looks = [f for f in grade_filters(grade) if not f.startswith("format=")]
-    if has_audio(Path(f"{clip}.mp4")):
-        sound = ["-ss", f"{shot['start']:.3f}", "-t", f"{seconds:.3f}", "-i", f"{clip}.mp4"]
-    else:
-        sound = ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
-    ffmpeg(["-framerate", FPS, "-i", seq / "%05d.png", *sound, "-map", "0:v", "-map", "1:a:0",
-            "-vf", ",".join([*looks, vf, "format=yuv420p"]), "-af", af, "-t", f"{seconds:.3f}", *ENCODE, target])
+    ffmpeg(["-framerate", FPS, "-i", seq / "%05d.png", "-vf", ",".join([*looks, fades(seconds), "format=yuv420p"]),
+            "-t", f"{seconds:.3f}", *ENCODE, target])
 
 
 def concat(parts, target):
@@ -267,7 +226,6 @@ def main():
     args = ap.parse_args()
 
     type_ = Type(args.font)
-    rng = np.random.default_rng(0)
     clips = {"balloon": Path(args.balloon.removesuffix(".mp4")), "backyard": Path(args.backyard.removesuffix(".mp4"))}
     edits = {k: Edit.read(Path(f"{c}.edit.json")) for k, c in clips.items()}
     out = Path(args.out)
@@ -278,7 +236,7 @@ def main():
         ground = backdrop(f"{clips['balloon']}.mp4", edits["balloon"].length * 0.55)
         parts.append(seg("title"))
         still_segment(card(ground, [(title, 84, True, 1.0), (subtitle, 34, False, 0.85),
-                                    (f"ACG 2026  ·  {args.author}", 30, False, 0.7)], type_), 5.0, parts[-1], tmp, rng)
+                                    (f"ACG 2026  ·  {args.author}", 30, False, 0.7)], type_), 5.0, parts[-1], tmp)
         for name in ("balloon", "backyard"):
             spec, edit = FILM[name], edits[name]
             first = next((s["name"] for s in edit.shots), None)
@@ -287,7 +245,7 @@ def main():
             parts.append(seg(f"{name}_card"))
             ground = backdrop(f"{clips[name]}.mp4", 0.5 if first else 0.0)
             still_segment(card(ground, [(spec["card"][0], 72, True, 1.0), (spec["card"][1], 32, False, 0.8)], type_),
-                          3.0, parts[-1], tmp, rng)
+                          3.0, parts[-1], tmp)
             parts.append(seg(name))
             clip_segment(clips[name], notes, parts[-1], tmp, type_)
         if args.particles:
@@ -297,13 +255,10 @@ def main():
             parts.append(seg("split"))
             split_segment(clips[which], args.particles, shot, cfg, particle_count(edits[which], shot), parts[-1],
                           tmp, type_)
-        used = Library().used()
-        sounds = ("Sounds: synthesised from the simulation" + ("; recordings (CC0) by " + ", ".join(
-            sorted({RECORDINGS[k].user for k in used})) + " on Freesound" if used else ""))
-        lines = [(line.format(author=args.author, sounds=sounds), 34 if k == 0 else 28, k == 0, 1.0 if k == 0 else 0.8)
+        lines = [(line.format(author=args.author), 34 if k == 0 else 28, k == 0, 1.0 if k == 0 else 0.8)
                  for k, line in enumerate(FILM["credits"])]
         parts.append(seg("credits"))
-        still_segment(card(Image.new("RGB", SIZE), lines, type_), 7.0, parts[-1], tmp, rng)
+        still_segment(card(Image.new("RGB", SIZE), lines, type_), 7.0, parts[-1], tmp)
         out.parent.mkdir(parents=True, exist_ok=True)
         concat(parts, out)
     total = 5.0 + 2 * 3.0 + sum(e.length for e in edits.values()) + 7.0
@@ -311,7 +266,7 @@ def main():
         which, shot = args.split.split(":")
         total += next(s["duration"] for s in edits[which].shots if s["name"] == shot)
     print(f"film: {out} ({total:.1f} s)")
-    (out.with_suffix(".json")).write_text(json.dumps({"parts": [p.name for p in parts], "sounds": used}))
+    (out.with_suffix(".json")).write_text(json.dumps({"parts": [p.name for p in parts]}))
 
 
 if __name__ == "__main__":

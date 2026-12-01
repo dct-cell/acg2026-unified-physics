@@ -1,5 +1,4 @@
-"""Turn an exported simulation into a video: water surface, whitewater and wet maps -> Cycles -> MP4,
-with its sound.
+"""Turn an exported simulation into a video: water surface, whitewater and wet maps -> Cycles -> MP4.
 
     python scripts/make_video.py out/backyard --timeline 0:390:2,390:480:1,480:600:2 \
         --res 1280 720 --samples 128 --fps 30 --out renders/backyard_preview
@@ -20,10 +19,8 @@ Stages, spread over --gpus GPUs (one process per GPU at a time):
      render/whitewater.py   spray, foam and bubbles, if whitewater.enabled (sequential, one GPU)
      render/wetmaps.py      wet deck, tub and bodies, if wet.enabled (sequential, one GPU)
   2. Blender (render/blender/render.py), frames dealt round-robin
-     audio/events.py        what makes a sound in the simulation (CPU, next to the renders)
   3. ffmpeg: the render settings' "grade" (warmth, vignette, grain; changing it needs no new render),
      then the shots joined; the edit (which frames play when) goes to <out>.edit.json
-  4. audio/mix.py: the soundtrack (<out>.wav), muxed into <out>.mp4 (--no-audio leaves it silent)
 Finished files are reused, so an interrupted run can simply be restarted; every output directory
 remembers the settings it was made with and refuses to mix in files made with other settings
 (--force redoes everything instead). Looks can be changed without editing the scene: --look a.json
@@ -36,7 +33,6 @@ e.g. the A100 does not have).
 import argparse
 import os
 import platform
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -46,7 +42,7 @@ sys.path.insert(0, str(ROOT))
 from render.blender.acgblend.settings import resolve  # noqa: E402  (plain Python: no Blender needed)
 from acgsim.config import parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_meta  # noqa: E402
-from gpujobs import GpuPool, blender, describe  # noqa: E402
+from gpujobs import GpuPool, blender  # noqa: E402
 from render.edit import Edit, fade_seconds  # noqa: E402
 
 
@@ -201,14 +197,12 @@ def main():
     ap.add_argument("--force", action="store_true", help="redo every stage, also into directories made otherwise")
     ap.add_argument("--gpus", type=int, default=1, help="parallel processes, one per GPU")
     ap.add_argument("--device", default="METAL" if platform.system() == "Darwin" else "CUDA")
-    ap.add_argument("--no-audio", action="store_true", help="no soundtrack")
     ap.add_argument("--dry-run", action="store_true", help="print the jobs of every stage, run nothing")
     args = ap.parse_args()
 
     if (args.timeline is None) == (args.shots is None):
         raise SystemExit("give either --timeline or --shots")
     cfg = resolve(load_meta(args.sim).get("render", {}), args.look, args.set)
-    args.no_audio = args.no_audio or cfg["view"] == "particles"  # the particle view is for comparisons
     files = frame_files(args.sim)
     out = Path(args.out)
     if args.shots is None:
@@ -231,12 +225,6 @@ def main():
         pool.add([sys.executable, ROOT / "render/camera_track.py", args.sim, "--shots", *[s["name"] for s in shots],
                   *looks(args)])
     prepare(args, cfg, sorted({f for _, frames, _, _ in jobs for f in frames}), pool)
-    events = None
-    if not args.no_audio:  # needs the whitewater of stage 1; a CPU job, so it runs beside the GPU pool
-        cmd = [sys.executable, ROOT / "audio/events.py", args.sim, *looks(args)] + (["--force"] if args.force else [])
-        print(f"[cpu] {describe([str(c) for c in cmd])}", flush=True)
-        if not args.dry_run:
-            events = subprocess.Popen([str(c) for c in cmd])
     render(args, jobs, pool)
     if args.dry_run:
         return
@@ -258,12 +246,6 @@ def main():
         join(videos, edit, clip)
     edit.write(out.with_suffix(".edit.json"))
     print(f"clip: {clip} ({len(shots)} shots, {edit.length:.1f} s)")
-    if events is not None and events.wait() != 0:
-        print("warning: detecting the sound events failed (see above); the clip stays silent", flush=True)
-    elif events is not None:
-        from audio.mix import score_clip
-
-        score_clip(out.with_suffix(".edit.json"), clip, args.look, args.set)
 
 
 if __name__ == "__main__":

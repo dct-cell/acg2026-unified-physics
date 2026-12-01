@@ -8,8 +8,7 @@ Run:  .venv/bin/python tests/test_whitewater.py [arch]
    summation order of GPU atomics)
 2. a bubble in still water rises at the configured speed, but not in water falling freely with it; a
    spray droplet in air falls with g; foam dissolves over its lifetime, spray and bubbles do not
-3. what the sound needs: every new particle is counted as born, and spray that comes down is
-   recorded once, on a solid (the deck or the cloth) or on water, with its speed
+3. spray that comes down on a solid (the deck or the cloth) is gone, in water it turns into foam
 """
 
 import sys
@@ -142,18 +141,9 @@ def test_motion():
     print("motion ok")
 
 
-def test_events():
-    x, v = slabs()
-    ww = Whitewater(R_P, len(x) + 16, None, DOMAIN, foam_lifetime=(5.0, 5.0))
-    ids = np.arange(len(x), dtype=np.int32)
-    born = 0
-    for f in range(8):
-        d = ww.step(x + v * f / 480, v, ids, f, 1.0 / 480 if f else 0.0)
-        born += int(d["born"])
-    print(f"born {born} = alive {len(d['x'])}")
-    assert born == len(d["x"]) > 100, "births must add up to the particles alive"
-
-    # one drop above the deck, one above a pool of still water, one above a sheet of cloth (its points)
+def test_landing():
+    """One drop of spray above the deck, one above a pool of still water, one above a sheet of cloth (its
+    points): on a solid the spray is gone (it wetted it), in the water it turns into foam."""
     deck = ColliderShapes.from_metadata([{"name": "deck", "kind": PLANE, "a": (0, 0, 0), "b": (0, 0, 1)}])
     pool = block((0.3, -0.1, 0.0), (0.5, 0.1, 0.05))
     cloth = block((-0.4, -0.1, 0.1), (-0.2, 0.1, 0.1 + D / 2))
@@ -162,24 +152,14 @@ def test_events():
     zero = np.zeros_like(pool)
     ww.step(pool, zero, pid, 0, 0.0, cloth)
     place(ww, [((0.0, 0.0, 0.05), SPRAY, 5.0), ((0.4, 0.0, 0.25), SPRAY, 5.0), ((-0.3, 0.0, 0.2), SPRAY, 5.0)])
-    drops = []
     for f in range(1, 145):  # 0.3 s
         d = ww.step(pool, zero, pid, f, 1.0 / 480, cloth)
-        drops += [(f, *p, s, solid) for p, s, solid in zip(d["drops_x"], d["drops_speed"], d["drops_solid"])]
-    print("drops (frame, x, z, speed, on a solid):",
-          [(f, round(float(px), 2), round(float(pz), 3), round(float(s), 2), int(solid)) for f, px, py, pz, s, solid in drops])
-    assert len(drops) == 3, "each drop must be recorded once"
-    on_deck = [dr for dr in drops if dr[5] == 1 and abs(dr[1]) < 0.1][0]
-    on_cloth = [dr for dr in drops if dr[5] == 1 and dr[1] < -0.2][0]
-    water = [dr for dr in drops if dr[5] == 0][0]
-    v_deck = np.sqrt(2 * 9.81 * 0.05)  # free fall from 5 cm (air drag is tiny)
-    assert abs(on_deck[4] - v_deck) < 0.1 and abs(on_deck[3]) < 0.01, "deck landing"
-    assert abs(on_cloth[3] - 0.1) < 3 * R_P, "the drop above the cloth lands on it"
-    assert water[4] > 1.0 and 0.0 < water[3] < 0.08, "the other drop comes down into the pool"
-    print("events ok")
+    print(f"after 0.3 s: kinds {d['kind'].tolist()} at x {np.round(d['x'][:, 0], 2).tolist()}")
+    assert len(d["x"]) == 1 and d["kind"][0] == FOAM and 0.3 < d["x"][0, 0] < 0.5, "landing"
+    print("landing ok")
 
 
 if __name__ == "__main__":
     test_emission()
     test_motion()
-    test_events()
+    test_landing()

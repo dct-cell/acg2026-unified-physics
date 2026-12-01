@@ -1,6 +1,6 @@
 """The time line of a clip joined from shots (scripts/make_video.py): where every shot starts and which
-simulation frames it shows when, for the joins, the soundtrack (audio/mix.py) and the compilation
-(scripts/compile_film.py). make_video.py writes it next to the clip as <clip>.edit.json:
+simulation frames it shows when, for the joins and the compilation (scripts/compile_film.py).
+make_video.py writes it next to the clip as <clip>.edit.json:
 
     {"sim", "sim_fps", "fps", "length", "shots": [{"name", "frames", "start", "duration", "fade", "grade"}]}
 

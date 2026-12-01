@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The final renders on the 8xA100 server (after r2, ideally after r4): every shot of both scenes at
-# 1920x1080 with high samples and its sound, the split-screen shot as particles, and the compilation.
+# 1920x1080 with high samples, the split-screen shot as particles, and the compilation.
 # From the repository root:
 #
 #   export BLENDER=/path/to/blender-4.2/blender

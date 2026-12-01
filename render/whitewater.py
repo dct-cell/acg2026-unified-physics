@@ -39,10 +39,7 @@ rarely, on the order of floating-point sums).
 
     python render/whitewater.py out/balloon --frames 96:640:1
 (parameters: the render settings' whitewater.params, with --look / --set as for the renderer)
-Writes <sim>/whitewater/NNNNN.npz: x, v (float16), kind (0 spray, 1 foam, 2 bubble), size (m), life;
-and for the sound (audio/events.py) what happened since the previous frame: born (the last `born`
-particles are new), and the drops of spray that came down, on water or on a solid: drops_x,
-drops_speed (m/s, float16: relative to the water it fell into, or into the solid), drops_solid.
+Writes <sim>/whitewater/NNNNN.npz: x, v (float16), kind (0 spray, 1 foam, 2 bubble), size (m), life.
 """
 
 import math
@@ -77,7 +74,6 @@ DEFAULTS = {
     "size": (0.00015, 0.0006),   # m, radius of a diffuse particle (random within the range)
     "max_particles": 4_000_000,
     "max_step": 1.0 / 2000.0,    # s, longest advection step
-    "max_drops": 200_000,        # drops recorded per frame (for the sound)
 }
 
 
@@ -142,14 +138,8 @@ class Whitewater:
         self.dsize = [ti.field(float, shape=self.m_max) for _ in range(2)]
         self.n_diffuse = ti.field(ti.i32, shape=())
         self.n_next = ti.field(ti.i32, shape=())
-        # drops of spray that came down since the last frame: position, speed, on a solid (1) or water (0)
-        self.drop_x = ti.Vector.field(3, float, shape=int(p["max_drops"]))
-        self.drop_speed = ti.field(float, shape=int(p["max_drops"]))
-        self.drop_solid = ti.field(ti.i32, shape=int(p["max_drops"]))
-        self.n_drops = ti.field(ti.i32, shape=())
         self.cur = 0
         self.n_water = 0
-        self.born = 0
         self.time = 0.0
         self.newest = []  # (time, largest water id) per frame: emitted particles get the next ids
         self.v_prev = np.zeros((0, 3), np.float32)  # every water particle's velocity in the previous frame (by id)
@@ -182,8 +172,6 @@ class Whitewater:
         self.fid.from_numpy(pad_i)
         self.n_water = n
         self.grid.build(self.fx, n)
-        self.n_drops[None] = 0
-        self.born = 0
         self.time += dt
         # water of the first frame counts as settled; later, the ids up to the largest one min_age ago
         self.newest.append((self.time if self.newest else -math.inf, int(ids.max()) if n else -1))
@@ -194,9 +182,7 @@ class Whitewater:
                 self._advect(dt / steps, self.cur)
             self._compact()
             self._potentials(n, dt, frame, settled)
-            before = int(self.n_diffuse[None])
             self._emit(n, dt, frame, self.cur)
-            self.born = int(self.n_diffuse[None]) - before
         return self.snapshot()
 
     def _acceleration(self, v, ids, dt):
@@ -212,15 +198,10 @@ class Whitewater:
     def snapshot(self) -> dict:
         m = int(self.n_diffuse[None])
         c = self.cur
-        k = min(int(self.n_drops[None]), int(self.p["max_drops"]))
         return {"x": self.dx[c].to_numpy()[:m].astype(np.float32), "v": self.dv[c].to_numpy()[:m].astype(np.float16),
                 "kind": self.dkind[c].to_numpy()[:m].astype(np.uint8),
                 "size": self.dsize[c].to_numpy()[:m].astype(np.float32),
-                "life": self.dlife[c].to_numpy()[:m].astype(np.float16),
-                "born": np.int64(self.born),
-                "drops_x": self.drop_x.to_numpy()[:k].astype(np.float32),
-                "drops_speed": self.drop_speed.to_numpy()[:k].astype(np.float16),
-                "drops_solid": self.drop_solid.to_numpy()[:k].astype(np.uint8)}
+                "life": self.dlife[c].to_numpy()[:m].astype(np.float16)}
 
     # ------------------------------------------------------------------ water sampling
     @ti.func
@@ -270,14 +251,6 @@ class Whitewater:
         return res
 
     # ------------------------------------------------------------------ kernels
-    @ti.func
-    def record_drop(self, x, speed, solid):
-        s = ti.atomic_add(self.n_drops[None], 1)
-        if s < self.drop_speed.shape[0]:
-            self.drop_x[s] = x
-            self.drop_speed[s] = speed
-            self.drop_solid[s] = solid
-
     @ti.kernel
     def _advect(self, dt: float, c: ti.template()):
         g_norm = ti.max(self.gravity.norm(), 1e-9)
@@ -289,8 +262,6 @@ class Whitewater:
             v = self.dv[c][k]
             cnt, vw, aw = self.water_at(x)
             kind = self.kind_of(cnt, self.dkind[c][k])
-            if kind != SPRAY and self.dkind[c][k] == SPRAY:  # spray came back down into the water (spray
-                self.record_drop(x, (v - vw).norm(), 0)        # rejoining water it flies with is silent)
             if kind == SPRAY:
                 v += dt * (self.gravity - self.p["k_air"] * v)
             elif kind == FOAM:
@@ -308,14 +279,12 @@ class Whitewater:
             if ti.static(self.solid_capacity > 0):
                 if kind == SPRAY and self.dlife[c][k] > 0.0 and self.near_solid(x, 2.0 * self.r):
                     self.dlife[c][k] = -1.0  # landed on the cloth: gone
-                    self.record_drop(x, v.norm(), 1)
             if ti.static(self.n_colliders > 0):
                 for ci in range(self.n_colliders):
                     dist, nrm = self.colliders.sdf(ci, x)
                     if dist < 0.0:
                         if kind == SPRAY and self.dlife[c][k] > 0.0:
                             self.dlife[c][k] = -1.0  # landed: gone
-                            self.record_drop(x, ti.max(-v.dot(nrm), 0.0), 1)
                         x -= dist * nrm
                         v -= ti.min(v.dot(nrm), 0.0) * nrm
             if (x < self.lo).any() or (x > self.hi).any():

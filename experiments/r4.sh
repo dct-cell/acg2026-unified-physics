@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Round 4 on the 8xA100 server (after r2): every shot of both scenes at half resolution and low
-# samples, with its sound, the split-screen shot as particles, and the compilation, to judge framing,
-# looks and sound before the final renders. From the repository root:
+# samples, the split-screen shot as particles, and the compilation, to judge framing and looks
+# before the final renders. From the repository root:
 #
 #   export BLENDER=/path/to/blender-4.2/blender
 #   AUTHOR="Your Name" bash experiments/r4.sh
