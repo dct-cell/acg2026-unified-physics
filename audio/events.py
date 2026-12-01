@@ -463,6 +463,7 @@ def main():
         print(f"[events] {out} is up to date")
         return
     events = detect(sim, frames, cfg)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(events))
     stamp.write()
     counts = {k: len(v["rows"]) if isinstance(v, dict) and "rows" in v else len(v) for k, v in events.items()
