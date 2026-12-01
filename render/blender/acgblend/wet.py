@@ -1,9 +1,11 @@
 """Wet surfaces (render/wetmaps.py): the deck and the inside of the tub darken, lose their roughness and
 gain a film of water where water has been, and the bodies gain a wet sheen.
 
-Every render process computes the wetness of its own frame from the stored first / last wet times,
-    wet(t) = [t >= t_first] exp(-max(t - t_last, 0) / dry_time),
-writes it into a float image the materials read, and sets each body's "wet" object property.
+The first and last wet times of the maps are float images that the materials read; the shader
+computes the wetness at the current time t, which is all a frame changes (a value node):
+    wet(t) = [t >= t_first] exp(-max(t - t_last, 0) / dry_time).
+(Pixels written into an image between two frames would not reach Cycles, which keeps the scene's
+data from frame to frame; a changed node tree does.) Each body's wetness is its "wet" object property.
 """
 
 import json
@@ -15,24 +17,19 @@ import numpy as np
 from acgsim.export import load_frame
 
 
-def _image(name, shape):
-    img = bpy.data.images.new(name, shape[0], shape[1], alpha=False, float_buffer=True)
+NEVER = 1.0e4  # s, first wet time of the texels that never get wet (finite: it is interpolated)
+
+
+def time_image(name, first, last):
+    """The first and last wet times (texel [a, b]: a along the width) as the red and green channels."""
+    img = bpy.data.images.new(name, first.shape[0], first.shape[1], alpha=False, float_buffer=True)
     img.colorspace_settings.name = "Non-Color"
-    return img
-
-
-def _soften(w):
-    """Average over 3 x 3 texels: wet edges without the texel staircase."""
-    p = np.pad(w, 1, mode="edge")
-    return sum(p[i:i + w.shape[0], j:j + w.shape[1]] for i in range(3) for j in range(3)) / 9.0
-
-
-def _set_image(img, w):
-    """w[a, b]: a along the image's width, b along its height."""
-    rgba = np.ones((w.shape[1], w.shape[0], 4), np.float32)
-    rgba[..., 0] = rgba[..., 1] = rgba[..., 2] = w.T
+    rgba = np.ones((first.shape[1], first.shape[0], 4), np.float32)
+    rgba[..., 0] = np.where(np.isfinite(first), first, NEVER).T
+    rgba[..., 1] = np.where(np.isfinite(last), last, NEVER).T
     img.pixels.foreach_set(rgba.ravel())
     img.update()
+    return img
 
 
 def _math(nt, op, a, b=None):
@@ -92,16 +89,21 @@ def make_wet(mat, wet, p, porous=True):
     bsdf.inputs["Coat IOR"].default_value = 1.333
 
 
-def _lookup(nt, image, uv):
+def wetness_at(nt, image, uv, clock, dry_time):
+    """wet(t) from the time image at uv; clock: the current time (beyond the map: as its edge)."""
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = image
     tex.interpolation = "Linear"
-    tex.extension = "CLIP"
+    tex.extension = "EXTEND"
     nt.links.new(uv, tex.inputs["Vector"])
-    return tex.outputs["Color"]
+    times = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tex.outputs["Color"], times.inputs["Color"])
+    reached = _math(nt, "GREATER_THAN", clock, times.outputs["Red"])
+    since = _math(nt, "MAXIMUM", _math(nt, "SUBTRACT", clock, times.outputs["Green"]), 0.0)
+    return _math(nt, "MULTIPLY", reached, _math(nt, "EXPONENT", _math(nt, "MULTIPLY", since, -1.0 / dry_time)))
 
 
-def deck_wetness(mat, image, m):
+def deck_wetness(mat, image, m, clock, dry_time):
     """The deck's map is laid out in world x, y."""
     nt = mat.node_tree
     geo = nt.nodes.new("ShaderNodeNewGeometry")
@@ -113,11 +115,10 @@ def deck_wetness(mat, image, m):
     scale.operation = "MULTIPLY"
     scale.inputs[1].default_value = (1.0 / (m["shape"][0] * m["texel"]), 1.0 / (m["shape"][1] * m["texel"]), 0.0)
     nt.links.new(rel.outputs["Vector"], scale.inputs[0])
-    wet = _lookup(nt, image, scale.outputs["Vector"])
-    return _math(nt, "MULTIPLY", wet, 1.0)
+    return wetness_at(nt, image, scale.outputs["Vector"], clock, dry_time)
 
 
-def tub_wetness(mat, image, m):
+def tub_wetness(mat, image, m, clock, dry_time):
     """The tub's map is (angle around its axis, height above its floor), on faces looking at the axis."""
     nt = mat.node_tree
     geo = nt.nodes.new("ShaderNodeNewGeometry")
@@ -130,7 +131,7 @@ def tub_wetness(mat, image, m):
     uv = nt.nodes.new("ShaderNodeCombineXYZ")
     nt.links.new(u, uv.inputs["X"])
     nt.links.new(v, uv.inputs["Y"])
-    wet = _lookup(nt, image, uv.outputs["Vector"])
+    wet = wetness_at(nt, image, uv.outputs["Vector"], clock, dry_time)
     nrm = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(geo.outputs["Normal"], nrm.inputs["Vector"])
     facing = _math(nt, "ADD", _math(nt, "MULTIPLY", nrm.outputs["X"], dx), _math(nt, "MULTIPLY", nrm.outputs["Y"], dy))
@@ -142,7 +143,7 @@ class WetView:
     def __init__(self, cfg, sim_dir, body_objects):
         p = cfg["wet"]
         self.p = p
-        self.maps = []
+        self.clocks = []  # the value node holding the current time, in every material with a map
         self.bodies = []
         if not p["enabled"]:
             return
@@ -151,13 +152,19 @@ class WetView:
             if f"{name}_meta" not in d:
                 continue
             m = json.loads(str(d[f"{name}_meta"]))
-            img = _image(f"Wet_{name}", m["shape"])
+            first, last = d[f"{name}_first"], d[f"{name}_last"]
+            if name == "deck":  # a dry border, so the deck beyond the map is dry
+                first, last = (np.pad(a, 1, constant_values=np.inf) for a in (first, last))
+                m = {**m, "origin": [o - m["texel"] for o in m["origin"]], "shape": [k + 2 for k in m["shape"]]}
+            img = time_image(f"Wet_{name}", first, last)
             mats = [bpy.data.materials.get("Floor")] if name == "deck" else \
                 [mt for mt in bpy.data.materials if mt.name.startswith(p["tub_material"])]
             for mat in (mt for mt in mats if mt is not None and mt.use_nodes):
-                wet = deck_wetness(mat, img, m) if name == "deck" else tub_wetness(mat, img, m)
-                make_wet(mat, wet, p)
-            self.maps.append((img, d[f"{name}_first"], d[f"{name}_last"]))
+                clock = mat.node_tree.nodes.new("ShaderNodeValue")
+                clock.label = "time"
+                self.clocks.append(clock)
+                wetness = deck_wetness if name == "deck" else tub_wetness
+                make_wet(mat, wetness(mat, img, m, clock.outputs["Value"], p["dry_time"]), p)
         self.frames = d["bodies_frames"]
         self.wet = d["bodies_wet"]
         done = set()
@@ -174,12 +181,11 @@ class WetView:
                         done.add(slot.material.name)
 
     def update(self, frame, t):
-        for img, first, last in self.maps:
-            with np.errstate(invalid="ignore", over="ignore"):
-                w = np.where(t >= first, np.exp(-np.maximum(t - last, 0.0) / self.p["dry_time"]), 0.0)
-            _set_image(img, _soften(np.nan_to_num(w).astype(np.float32)))
+        for clock in self.clocks:
+            clock.outputs["Value"].default_value = t
         if self.bodies:
             k = max(int(np.searchsorted(self.frames, frame, side="right")) - 1, 0)
             for bi, meshes in enumerate(self.bodies):
                 for o in meshes:
                     o["wet"] = float(self.wet[k, bi]) if frame >= self.frames[0] else 0.0
+                    o.update_tag()  # a custom property alone does not tell Cycles the object changed

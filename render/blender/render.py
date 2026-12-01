@@ -109,10 +109,11 @@ def main():
                   for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
         bodies = RigidViews(meta)
         whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])
+    adjust_materials(cfg["material_overrides"])
+    if not particles:  # after the overrides: the wet look keeps a material's own clear coat
         wet = WetView(cfg, sim, bodies.bodies)
         if cfg["water"]["shadows"] == "caustics":
             setup_caustics(water.obj)
-    adjust_materials(cfg["material_overrides"])
 
     blur = cfg["motion_blur"]["enabled"]
     timeline = parse_frames(args.timeline) if args.timeline else None  # None: every frame is one step
