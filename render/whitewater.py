@@ -30,9 +30,12 @@ lifetime; spray lasts until it lands (on a collider it is gone: it wetted the su
 turns into foam), bubbles until they surface (as foam); particles leave at the domain bounds. The
 cloth's vertices are solid points: water lying on the cloth has no free surface there (they count in
 its colour field), and spray coming within 2r of them has landed.
-Emission rates are per unit volume of water (scaled by (r / r_ref)^3), so finer particles give the
-same amount of whitewater. Randomness comes from a hash of (particle, frame, index), so the result
-does not depend on GPU thread order (only, rarely, on the order of floating-point sums).
+Emission rates are per unit volume of water (scaled by (r / r_ref)^3). The potentials themselves still
+fall with finer particles (relative speeds between neighbours shrink with the spacing): the balloon
+at r = 1 mm has about half the whitewater of r = 2 mm, the backyard at 1.5 mm a fifth of 3 mm, so the
+final looks (experiments/looks/final_*.json) raise k_ta and k_wc for their resolution. Randomness comes
+from a hash of (particle, frame, index), so the result does not depend on GPU thread order (only,
+rarely, on the order of floating-point sums).
 
     python render/whitewater.py out/balloon --frames 96:640:1
 (parameters: the render settings' whitewater.params, with --look / --set as for the renderer)
