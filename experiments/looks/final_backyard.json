@@ -1,6 +1,5 @@
 {
  "surface": {"dir": "mesh_final", "ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6},
- "whitewater": {"enabled": true, "params": {"k_ta": 1600, "k_wc": 1600}},
  "wet": {"enabled": true},
  "material_overrides": [{"match": "rubber_duck_toy", "hue_shift": 14, "saturation": 1.15, "coat": 0.2,
                          "coat_roughness": 0.1}]

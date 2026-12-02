@@ -20,9 +20,9 @@ a production pipeline that turns a simulation into finished shots.
 | Colliders, emitters | analytic signed distances (plane, open box, sloped tub of revolution); emitters on moving nozzles (a watering can tipped by hand, its flow following the tilt; a rose's jets from its holes, fanning out from its dome) | `acgsim/physics/colliders.py`, `acgsim/scene.py` |
 | GPU execution | one kernel per solver step (ordered top-level loops), no host–GPU sync per substep; `--precision f64` for fine, fast runs | `acgsim/` |
 | Water surface | anisotropic kernels (Yu & Turk 2013) on the GPU, particles mirrored across colliders, still water smoothed, thin filaments and lone particles turned into droplets | `render/reconstruct.py` |
-| Whitewater | spray, foam and bubbles from trapped air, wave crests and kinetic energy (Ihmsen et al. 2012), as a sequential GPU pass | `render/whitewater.py` |
+| Whitewater (optional, off in the final looks) | spray, foam and bubbles from trapped air, wave crests and kinetic energy (Ihmsen et al. 2012), as a sequential GPU pass | `render/whitewater.py` |
 | Wet surfaces | first and last wetting time per texel of the deck and the tub, per body; the shader dries them | `render/wetmaps.py` |
-| Rendering | Blender 4.2 Cycles: latex thinning with stretch, motion blur from particle velocities, bloom, a grade applied at encoding | `render/blender/` |
+| Rendering | Blender 4.2 Cycles: refractive water with volume absorption (shadow and diffuse rays pass its surface), wet maps, latex coloured by its stretch; optional motion blur, bloom and a grade at encoding (off in the final looks) | `render/blender/` |
 | Shots | continuous single-camera shots (keyed pan or fixed wide view) split into contiguous segments for captions and split-screen, storyboards drawn from particles | `render/camera_track.py`, `render/storyboard.py`, `scripts/make_video.py` |
 | Interaction | real-time GGUI viewer: drag, puncture, throw, pour, reset | `scripts/live.py`, `viewer/` |
 
