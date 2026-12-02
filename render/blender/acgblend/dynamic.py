@@ -58,6 +58,9 @@ class ClothView:
         self._attributes()
         sub = self.obj.modifiers.new("Subdivision", "SUBSURF")
         sub.levels = sub.render_levels = 1
+        # no projection onto the limit surface: invisible on sheets this fine, and OpenSubdiv's limit
+        # evaluation takes minutes on the 1 mm hammock (720k triangles) and aborts once it is solidified
+        sub.use_limit_surface = False
 
     def _attributes(self):
         """Per-vertex data of the material (rebuilding the geometry drops it)."""
