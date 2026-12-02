@@ -42,7 +42,8 @@ DART_START = CENTER + np.array([0.30, -0.06, 0.01])
 DART_SPEED = 6.0
 # the inside of the wooden tub (measured on its mesh): floor top, inner radius at the floor and the rim
 TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
-TUB_WATER = 0.20           # depth of the water standing in the tub: the crown stays in, the jet rises over the rim
+TUB_WATER = 0.14           # depth of the water standing in the tub: the crater reaches down towards its floor, so
+                           # its collapse throws up one slender jet
 # The water (also of tests/check_dart.py): weak cohesion, which fades out in thin filaments so that the
 # water a solid drags along breaks up into drops instead of trailing a long thread, and half the
 # solver's default XSPH viscosity (a crisper crown and a taller jet)
