@@ -55,9 +55,12 @@ DRESSING = [prop("potted_plant_02", -1.2, -1.25), prop("planter_box_02", 1.1, 1.
             prop("potted_plant_01", 1.7, 0.9), prop("garden_gloves_01", -0.62, 0.55, turn=40.0),
             prop("trowel_01", -0.75, 0.38, turn=-20.0, lift=0.047)]
 
-# Single continuous tripod view (480 fps sim -> 16x slow motion at 30 fps, 8x during the fall).
+# Single continuous view (480 fps sim -> 16x slow motion at 30 fps, 8x during the fall): from a tripod
+# for the burst, then, as the water falls, the camera cranes up and in to look down into the tub, where
+# the water's surface mirrors the sky (from low down one sees through it to the wood).
 # Split into contiguous cut shots sharing one camera so captions and the split-screen still work.
 _CAM_LOC = (-0.45, -1.50, 1.00)
+_CAM_TUB = (-0.25, -0.92, 1.02)
 _BALLOON_CAMERA = {
     "mode": "keys",
     "fstop": 5.6,
@@ -65,7 +68,7 @@ _BALLOON_CAMERA = {
         {"frame": 100, "location": _CAM_LOC, "target": (BALLOON_X, 0.0, 1.40), "lens": 45.0},
         {"frame": 200, "location": _CAM_LOC, "target": (BALLOON_X, 0.0, 1.35), "lens": 45.0},
         {"frame": 290, "location": _CAM_LOC, "target": (BALLOON_X * 0.45, 0.01, 0.96), "lens": 45.0},
-        {"frame": 374, "location": _CAM_LOC, "target": (0.0, 0.0, 0.30), "lens": 45.0},
+        {"frame": 374, "location": _CAM_TUB, "target": (0.0, 0.0, 0.26), "lens": 37.0},
     ],
 }
 SHOTS = [
