@@ -190,17 +190,26 @@ def fabric_material(c):
     return mat
 
 
-def shadow_pass(mat, tint=(1.0, 1.0, 1.0)):
-    """Let shadow rays through the material's surface, tinted (grey: it blocks some light). A refractive
-    surface casts a black shadow unless caustics are traced: the light it refracts would be missing."""
+def shadow_pass(mat, tint=(1.0, 1.0, 1.0), diffuse=False):
+    """Let shadow rays (and, with diffuse=True, diffuse bounce rays) through the material's surface,
+    tinted (grey: it blocks some light). A refractive surface casts a black shadow unless caustics
+    are traced, and with refractive caustics off Cycles also drops diffuse rays crossing it, leaving
+    submerged cloth and wood without skylight or indirect light."""
     nt = mat.node_tree
     out = next(n for n in nt.nodes if n.bl_idname == "ShaderNodeOutputMaterial")
     surface = out.inputs["Surface"].links[0].from_socket
     path = nt.nodes.new("ShaderNodeLightPath")
+    fac = path.outputs["Is Shadow Ray"]
+    if diffuse:
+        both = nt.nodes.new("ShaderNodeMath")
+        both.operation = "MAXIMUM"
+        nt.links.new(path.outputs["Is Shadow Ray"], both.inputs[0])
+        nt.links.new(path.outputs["Is Diffuse Ray"], both.inputs[1])
+        fac = both.outputs["Value"]
     transp = nt.nodes.new("ShaderNodeBsdfTransparent")
     transp.inputs["Color"].default_value = (*tint, 1.0)
     mix = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(path.outputs["Is Shadow Ray"], mix.inputs["Fac"])
+    nt.links.new(fac, mix.inputs["Fac"])
     nt.links.new(surface, mix.inputs[1])
     nt.links.new(transp.outputs["BSDF"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
@@ -210,11 +219,12 @@ def shadow_pass(mat, tint=(1.0, 1.0, 1.0)):
 def water_material(w):
     """Clear water: a smooth dielectric surface (IOR 1.333) around an absorbing volume.
 
-    A refractive surface casts a black shadow unless caustics are traced, so by default shadow rays
-    pass straight through it ("clear"; the volume still absorbs them with depth: deep water shades
-    more than a puddle). "tinted" also tints them once per crossing (the old look: thin puddles came
-    out green). "caustics" keeps the real surface for shadow rays and lets Cycles' MNEE find the
-    refracted sun paths (setup_caustics).
+    With refractive caustics off, a dielectric surface blocks both shadow rays and diffuse bounce
+    rays, so by default ("clear") both pass straight through the surface while the volume still
+    absorbs them with depth (deep water shades more than a puddle, submerged surfaces keep skylight
+    and bounce light, and camera/glossy rays keep full refraction and reflection). "tinted" also
+    tints them once per crossing (the old look: thin puddles came out green). "caustics" keeps the
+    real surface for shadow/diffuse rays and lets Cycles' MNEE find refracted sun paths.
     """
     mat = bpy.data.materials.new("Water")
     mat.use_nodes = True
@@ -227,7 +237,7 @@ def water_material(w):
     bsdf.inputs["Transmission Weight"].default_value = 1.0
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     if w["shadows"] != "caustics":
-        shadow_pass(mat, w["absorption"] if w["shadows"] == "tinted" else (1.0, 1.0, 1.0))
+        shadow_pass(mat, w["absorption"] if w["shadows"] == "tinted" else (1.0, 1.0, 1.0), diffuse=True)
     vol = nt.nodes.new("ShaderNodeVolumeAbsorption")
     vol.inputs["Color"].default_value = (*w["absorption"], 1.0)
     vol.inputs["Density"].default_value = w["density"]
