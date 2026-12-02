@@ -44,8 +44,9 @@ DART_SPEED = 6.0
 TUB_FLOOR, TUB_R0, TUB_R1, TUB_RIM = 0.034, 0.224, 0.290, 0.35
 TUB_WATER = 0.20           # depth of the water standing in the tub: the crown stays in, the jet rises over the rim
 # The water (also of tests/check_dart.py): weak cohesion, which fades out in thin filaments so that the
-# water a solid drags along breaks up into drops instead of trailing a long thread
-WATER = {"fluid_cohesion": 0.15, "fluid_cohesion_fade": (0.2, 0.5), "fluid_wall_friction": 0.08}
+# water a solid drags along breaks up into drops instead of trailing a long thread, and half the
+# solver's default XSPH viscosity (a crisper crown and a taller jet)
+WATER = {"fluid_cohesion": 0.1, "fluid_cohesion_fade": (0.2, 0.5), "fluid_wall_friction": 0.08, "xsph": 6.0}
 
 # Set dressing for the backgrounds of the low tub shots (impact looks to -x -y, jet to +x +y) and,
 # out of reach of the splash, gloves and a trowel on the deck by the tub (the crown shot).

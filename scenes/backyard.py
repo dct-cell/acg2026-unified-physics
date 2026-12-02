@@ -148,7 +148,6 @@ def build(radius: float = 0.0045, n_ducks: int = 3, release: bool = True, litres
         # the rose's jets are one particle wide: as thin filaments they get no cohesion, which would
         # otherwise fling particles out of the sparse spray (and they break into drops)
         fluid_cohesion_fade=(0.2, 0.5),
-        xsph=48.0,
         settle_time=0.7,     # the pre-roll: the hammock comes to rest before the first shot
         settle_damping=6.0,
     )
