@@ -103,28 +103,21 @@ DRESSING = [prop("planter_box_02", 0.2, 1.65), prop("shrub_01", 0.6, 2.4), prop(
             prop("potted_plant_02", -1.55, -0.35), prop("potted_plant_04", -1.25, 0.55),
             prop("garden_gloves_01", -0.85, -0.75, turn=-30.0), prop("trowel_01", -0.72, -0.95, turn=65.0, lift=0.047)]
 
-# The clip (make_video.py --shots): 60 frames per second, so every second frame played at 30 fps is
-# real time and every frame 2x slow motion. Ducks land at ~2.9, 3.6 and 4.3 s, the corner slips at 6.6 s.
+# Single fixed front-left wide view (60 fps sim -> step 2 is real time at 30 fps, step 1 is 2x
+# slow motion). Contiguous cut shots share one camera so captions still work without jarring cuts.
+_BACKYARD_CAMERA = {
+    "mode": "static",
+    "location": (-0.55, -2.60, 1.25),
+    "target": (0.05, -0.10, 0.55),
+    "lens": 32.0,
+    "fstop": 8.0,
+}
 SHOTS = [
-    {"name": "opening", "frames": "42:160:2", "transition": "cut",  # the hammock hangs, the can is tipped
-     "camera": {"mode": "keys", "keys": [
-         {"frame": 42, "location": (-0.55, -2.90, 1.30), "target": (0.0, 0.0, 0.60), "lens": 40.0},
-         {"frame": 160, "location": (-0.42, -2.45, 1.15), "target": (0.0, 0.0, 0.68), "lens": 42.0}]}},
-    {"name": "ducks", "frames": "160:272:1", "transition": "cut",  # 2x: three ducks splash into the hammock
-     "camera": {"mode": "static", "location": (-0.50, -1.30, 1.05), "target": (0.0, 0.0, 0.45), "lens": 50.0,
-                "fstop": 4.0}},
-    {"name": "pour", "frames": "280:352:1", "transition": "cut",  # 2x: side-on to the stream, which ends
-     "camera": {"mode": "static", "location": (0.83, -0.40, 1.02), "target": (-0.03, 0.10, 0.48), "lens": 42.0,
-                "fstop": 4.0}},                                     # (seen over the hammock's right edge)
-    {"name": "slip", "frames": "360:470:1", "transition": "cut",  # 2x, low at the corner that slips
-     "camera": {"mode": "static", "location": (1.25, -1.35, 0.25), "target": (0.25, -0.25, 0.40), "lens": 28.0,
-                "fstop": 5.6}},
-    {"name": "cascade", "frames": "396:480:1", "transition": 0.3,  # 2x replay from the side
-     "camera": {"mode": "static", "location": (2.00, 0.45, 0.62), "target": (0.15, -0.15, 0.40), "lens": 30.0}},
-    {"name": "aftermath", "frames": "470:600:2", "transition": "cut",  # the wet deck, the ducks washed out
-     "camera": {"mode": "keys", "keys": [
-         {"frame": 470, "location": (-0.90, -2.20, 1.60), "target": (0.20, -0.30, 0.20), "lens": 30.0},
-         {"frame": 600, "location": (-0.80, -2.00, 1.45), "target": (0.20, -0.30, 0.20), "lens": 33.0}]}},
+    {"name": "opening",   "frames": "42:160:2",  "transition": "cut", "camera": _BACKYARD_CAMERA},
+    {"name": "ducks",     "frames": "160:272:1", "transition": "cut", "camera": _BACKYARD_CAMERA},  # 2x
+    {"name": "pour",      "frames": "272:390:2", "transition": "cut", "camera": _BACKYARD_CAMERA},
+    {"name": "slip",      "frames": "390:480:1", "transition": "cut", "camera": _BACKYARD_CAMERA},  # 2x
+    {"name": "aftermath", "frames": "480:600:2", "transition": "cut", "camera": _BACKYARD_CAMERA},
 ]
 
 

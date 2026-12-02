@@ -5,7 +5,7 @@ ACG 2026 course project (Topic 3: Physical Simulation), individual.
 All simulation algorithms are implemented from scratch on top of [Taichi](https://github.com/taichi-dev/taichi)
 (used only as a GPU/CPU kernel language). Every object is made of particles that share one
 position-based solver, so every pair of materials interacts in both directions. Around the solver sits
-a production pipeline that turns a simulation into finished, scored shots.
+a production pipeline that turns a simulation into finished shots.
 
 | Component | Method | Code |
 |---|---|---|
@@ -23,7 +23,7 @@ a production pipeline that turns a simulation into finished, scored shots.
 | Whitewater | spray, foam and bubbles from trapped air, wave crests and kinetic energy (Ihmsen et al. 2012), as a sequential GPU pass | `render/whitewater.py` |
 | Wet surfaces | first and last wetting time per texel of the deck and the tub, per body; the shader dries them | `render/wetmaps.py` |
 | Rendering | Blender 4.2 Cycles: latex thinning with stretch, motion blur from particle velocities, bloom, a grade applied at encoding | `render/blender/` |
-| Shots | camera paths tracked from the simulation (zero-lag smoothing), storyboards drawn from particles, clips joined with cuts and crossfades | `render/camera_track.py`, `render/storyboard.py`, `scripts/make_video.py` |
+| Shots | continuous single-camera shots (keyed pan or fixed wide view) split into contiguous segments for captions and split-screen, storyboards drawn from particles | `render/camera_track.py`, `render/storyboard.py`, `scripts/make_video.py` |
 | Interaction | real-time GGUI viewer: drag, puncture, throw, pour, reset | `scripts/live.py`, `viewer/` |
 
 ## Setup (macOS / Linux)
@@ -87,7 +87,7 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, camera paths, storyboards; meanwhile A/B of whitewater, wet surfaces and bloom on r1's simulations; the benchmarks on the frozen code |
 | `r3.sh` | the backyard simulated again (its water wets the deck), the balloon's whitewater made again (the final looks' rates), then `final.sh` |
 | `r4.sh` | the scenes' current shots (framings edited after r2 need no new simulation), storyboards, every shot at half resolution, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
-| `r5.sh` | the balloon simulated again (it lands in the middle of the tub, in 20 cm of water), then `final.sh` with both clips' water surfaces and whitewater made again |
+| `r5.sh` | both scenes simulated with the continuous single-view shots (backyard ~4 min, balloon ~78 min centred in 20 cm of water), then `final.sh` with crisp water surfaces and diffuse light through water |
 | `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
 
 The final simulations' options live in `experiments/final_sims.sh` (`BALLOON_R`, `BACKYARD_R`: give

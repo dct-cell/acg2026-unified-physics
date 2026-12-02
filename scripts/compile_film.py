@@ -38,7 +38,7 @@ FILM = {
         "card": ("Water balloon", "a dart, a balloon, a tub of water  ·  filmed at 480 frames per second"),
         "notes": {
             "pop": ("RIGID → CLOTH", "The dart's point cuts the latex; the crack runs at ~20 m/s."),
-            "replay": ("CLOTH → FLUID", "The stretched rubber snaps back faster than the water can fall."),
+            "peel": ("CLOTH → FLUID", "The stretched rubber snaps back faster than the water can fall."),
             "fall": ("FLUID", "{particles} water particles in one position-based solver."),
             "impact": ("FLUID ↔ FLUID", "Crater, crown and rebound jet: the ball meets the tub at 4.5 m/s."),
             "jet": ("FLUID → SOLID", "Spray, foam and bubbles from the same particles; the wood gets wet."),
@@ -51,7 +51,7 @@ FILM = {
             "ducks": ("RIGID ↔ FLUID", "Shape-matched ducks drop in, splash and float."),
             "pour": ("FLUID", "The stream follows the spout as the can is tipped."),
             "slip": ("CLOTH → FLUID, RIGID", "A corner slips off its post: the hammock tips and spills."),
-            "cascade": ("FLUID → RIGID", "The water washes the ducks out onto the deck."),
+            "aftermath": ("FLUID → RIGID", "The water washes the ducks out onto the deck."),
         },
     },
     "split": ("SIMULATION", "RENDER  ·  Blender Cycles"),
