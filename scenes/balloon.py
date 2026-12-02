@@ -177,16 +177,13 @@ def build(radius: float = 0.0015, size: float = 0.075, pre_tension: float = 0.5,
     sc.add_collider(Collider(TUB, a=(0, 0, TUB_FLOOR), b=(TUB_R0, TUB_R1, TUB_RIM - TUB_FLOOR), name="tub",
                              friction=0.5))
     knot_top = k1.mean(axis=0) + np.array([0.0, 0.0, 0.004])
+    first = _BALLOON_CAMERA["keys"][0]
     sc.render = garden(
         preview_camera={"pos": (1.3, -2.2, 1.2), "look": (0.0, 0.0, 0.85)},  # the balloon and the tub
-        camera={"location": (BALLOON_X - 0.05, -0.85, 1.4), "target": (BALLOON_X + 0.03, 0.0, 1.4), "lens": 50.0,
-                "fstop": 2.8},
-        camera_keys=[  # on the balloon until the water falls, then down with it into the tub
-            {"frame": 175, "location": (BALLOON_X - 0.05, -0.85, 1.4), "target": (BALLOON_X + 0.03, 0.0, 1.4),
-             "lens": 50.0},
-            {"frame": 370, "location": (-0.3, -1.0, 1.08), "target": (0.0, 0.0, 0.24), "lens": 35.0},
-            {"frame": 640, "location": (-0.25, -0.92, 1.02), "target": (0.0, 0.0, 0.26), "lens": 37.0},
-        ],
+        # renders of single frames and timelines (A/B sheets) see what the shots see
+        camera={"location": first["location"], "target": first["target"], "lens": first["lens"],
+                "fstop": _BALLOON_CAMERA["fstop"]},
+        camera_keys=_BALLOON_CAMERA["keys"],
         shots=SHOTS,
         sun={"elevation": 42.0},  # a low sun would leave the water in the tub in the shadow of its wall
         cloth={"style": "latex", "color": (0.24, 0.0, 0.003), "stretched_color": (0.42, 0.0, 0.004),
