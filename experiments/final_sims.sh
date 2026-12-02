@@ -1,7 +1,7 @@
-# The final simulations' options, sourced by r2.sh (which runs them), r3.sh and r5.sh (which run the
-# backyard and the balloon again) and by r4.sh and final.sh (which refresh their render settings, e.g.
-# shots framed after the previews, with scripts/sim.py --frames 0: that refuses unless the options are
-# the ones the frames were simulated with).
+# The final simulations' options, sourced by r2.sh (which runs them), r3.sh (which runs the backyard
+# again) and by r4.sh, r6_final.sh and final.sh (which refresh their render settings, e.g. shots
+# framed after the previews, with scripts/sim.py --frames 0: that refuses unless the options are the
+# ones the frames were simulated with).
 BALLOON_R=${BALLOON_R:-0.001}
 BACKYARD_R=${BACKYARD_R:-0.0015}
 BALLOON_SIM=(scenes/balloon.py --set "radius=$BALLOON_R" --precision f64)

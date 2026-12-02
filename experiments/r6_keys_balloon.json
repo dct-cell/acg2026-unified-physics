@@ -1,0 +1,15 @@
+{
+ "name": "r6_keys_balloon",
+ "res": [960, 540],
+ "samples": 128,
+ "sims": {"balloon": {"path": "out/r6/W0", "frames": [145, 160, 340, 400, 440, 520, 639],
+                      "crop": [0.25, 0.2, 0.75, 0.9]}},
+ "mesh": {"dir": "mesh_final", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+ "variants": [
+  {"name": "W0 default", "look": ["experiments/looks/final_balloon.json"]},
+  {"name": "W0 calm blur 0", "look": ["experiments/looks/final_balloon.json"],
+   "mesh": {"dir": "mesh_calm0", "params": {"ghosts": ["deck", "tub"], "calm_blur": 0.0, "droplets": 6}}},
+  {"name": "W1 xsph 6 cohesion 0.10", "look": ["experiments/looks/final_balloon.json"], "sims": {"balloon": "out/r6/W1"}},
+  {"name": "W2 xsph 3 cohesion 0.06", "look": ["experiments/looks/final_balloon.json"], "sims": {"balloon": "out/r6/W2"}}
+ ]
+}

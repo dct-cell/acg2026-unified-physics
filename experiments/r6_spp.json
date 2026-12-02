@@ -1,0 +1,16 @@
+{
+ "name": "r6_spp",
+ "res": [1920, 1080],
+ "sims": {"backyard": {"path": "out/r6/B2", "frames": [430], "crop": [0.35, 0.35, 0.75, 0.75]},
+          "balloon": {"path": "out/r6/W0", "frames": [440], "crop": [0.3, 0.3, 0.7, 0.75]}},
+ "variants": [
+  {"name": "256 samples", "samples": 256, "mesh": {"dir": "mesh_final", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}},
+   "look": ["experiments/looks/final_backyard.json"], "only": ["backyard"]},
+  {"name": "512 samples", "samples": 512, "mesh": {"dir": "mesh_final", "params": {"ghosts": ["deck"], "calm_blur": 1.5, "droplets": 6}},
+   "look": ["experiments/looks/final_backyard.json"], "only": ["backyard"]},
+  {"name": "256 samples balloon", "samples": 256, "mesh": {"dir": "mesh_final", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+   "look": ["experiments/looks/final_balloon.json"], "only": ["balloon"]},
+  {"name": "512 samples balloon", "samples": 512, "mesh": {"dir": "mesh_final", "params": {"ghosts": ["deck", "tub"], "calm_blur": 1.5, "droplets": 6}},
+   "look": ["experiments/looks/final_balloon.json"], "only": ["balloon"]}
+ ]
+}

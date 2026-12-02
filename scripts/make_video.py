@@ -60,7 +60,9 @@ def prepare(args, cfg, frames, pool):
     for the particle view), and whatever was queued before (camera paths)."""
     if cfg["view"] != "particles":
         py, force = sys.executable, ["--force"] if args.force else []
-        upto = f"0:{max(frames) + 1}"  # sequential stages need every exported frame up to the last one
+        # sequential stages need every exported frame up to the last one; always all of them, so that
+        # every video of a simulation (a preview, the final shots) uses the same whitewater and wet maps
+        upto = f"0:{max(frame_files(args.sim)) + 1}"
         if cfg["whitewater"]["enabled"]:
             pool.add([py, ROOT / "render/whitewater.py", args.sim, "--frames", upto, "--out",
                       cfg["whitewater"]["dir"], *looks(args), *force])

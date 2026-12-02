@@ -36,13 +36,16 @@ class GpuPool:
     def __init__(self, gpus: int, dry_run: bool = False):
         self.gpus, self.dry_run = gpus, dry_run
         self.jobs, self.failed = queue.Queue(), []
+        given = [d for d in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if d.strip()]
+        self.devices = given if len(given) >= gpus else [str(g) for g in range(gpus)]  # e.g. GPUs 3-7 of 8
 
     def add(self, cmd, log: Path = None):
         """Queue a command; its output goes to `log` (or to this terminal)."""
         self.jobs.put(([str(c) for c in cmd], log))
 
     def run(self):
-        """Run everything queued (CUDA_VISIBLE_DEVICES selects each worker's GPU); raise if a job failed."""
+        """Run everything queued (CUDA_VISIBLE_DEVICES selects each worker's GPU, out of the ones it
+        lists if it is set); raise if a job failed."""
         threads = [threading.Thread(target=self._worker, args=(g,)) for g in range(self.gpus)]
         for t in threads:
             t.start()
@@ -58,10 +61,10 @@ class GpuPool:
                 cmd, log = self.jobs.get_nowait()
             except queue.Empty:
                 return
-            print(f"[gpu {gpu}] {describe(cmd)}" + (f" (log {log})" if log else ""), flush=True)
+            print(f"[gpu {self.devices[gpu]}] {describe(cmd)}" + (f" (log {log})" if log else ""), flush=True)
             if self.dry_run:
                 continue
-            env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu)) if self.gpus > 1 else None
+            env = dict(os.environ, CUDA_VISIBLE_DEVICES=self.devices[gpu]) if self.gpus > 1 else None
             if log:
                 log.parent.mkdir(parents=True, exist_ok=True)
                 with open(log, "w") as fh:

@@ -17,7 +17,7 @@ a production pipeline that turns a simulation into finished shots.
 | Fluid ↔ rigid | rigid particles are boundary samples of the fluid density (Akinci et al. 2012) → buoyancy and splashes | `acgsim/physics/fluid.py` |
 | Cloth ↔ fluid / rigid | leak-proof particle-vs-triangle contacts with Coulomb friction; cloth wetness | `acgsim/physics/thin_shell.py` |
 | Solid ↔ solid | particle contacts with position-based friction | `acgsim/physics/contact.py` |
-| Colliders, emitters | analytic signed distances (plane, open box, sloped tub of revolution); emitters on moving nozzles (a watering can tipped by hand, its flow following the tilt) | `acgsim/physics/colliders.py`, `acgsim/scene.py` |
+| Colliders, emitters | analytic signed distances (plane, open box, sloped tub of revolution); emitters on moving nozzles (a watering can tipped by hand, its flow following the tilt; a rose's jets from its holes, fanning out from its dome) | `acgsim/physics/colliders.py`, `acgsim/scene.py` |
 | GPU execution | one kernel per solver step (ordered top-level loops), no host–GPU sync per substep; `--precision f64` for fine, fast runs | `acgsim/` |
 | Water surface | anisotropic kernels (Yu & Turk 2013) on the GPU, particles mirrored across colliders, still water smoothed, thin filaments and lone particles turned into droplets | `render/reconstruct.py` |
 | Whitewater | spray, foam and bubbles from trapped air, wave crests and kinetic energy (Ihmsen et al. 2012), as a sequential GPU pass | `render/whitewater.py` |
@@ -87,11 +87,14 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r2.sh` | burst and dart checks at the final resolution, the final simulations (f64, shots' frames only), whitewater, wet maps, camera paths, storyboards; meanwhile A/B of whitewater, wet surfaces and bloom on r1's simulations; the benchmarks on the frozen code |
 | `r3.sh` | the backyard simulated again (its water wets the deck), the balloon's whitewater made again (the final looks' rates), then `final.sh` |
 | `r4.sh` | the scenes' current shots (framings edited after r2 need no new simulation), storyboards, every shot at half resolution, the split-screen shot as particles, a preview of the film (`AUTHOR=...`) |
-| `r5.sh` | both scenes simulated with the continuous single-view shots (backyard ~4 min, balloon ~78 min centred in 20 cm of water), then `final.sh` with crisp water surfaces and diffuse light through water |
-| `final.sh` | the same at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
+| `r6.sh` | candidates for the final simulations, one change each: backyard (the can's rose, canvas and deck friction, wetting, xsph, cohesion, 9 or 17 l) and balloon (xsph, cohesion); per candidate whitewater, wet maps, storyboard and numbers (`r6_metrics.py`), then keyframe sheets, preview videos and 256 vs 512 samples (~4 h) |
+| `r6_final.sh` | the chosen pair (`r6_final.sh B2 W0`, after their parameters became the scenes' defaults) moved into place, then `final.sh` |
+| `final.sh` | every shot at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
 
 The final simulations' options live in `experiments/final_sims.sh` (`BALLOON_R`, `BACKYARD_R`: give
-r4 and final the values r2 ran with).
+r4 and final the values r2 ran with). Every `scene.json` keeps the scene's build arguments and
+SimParams in effect, so refreshing the render settings refuses a simulation the scene as it is now
+would not make.
 
 ```bash
 # play with a scene in real time (coarser particles for interactive rates)
@@ -104,7 +107,7 @@ Scenes (`scenes/*.py`) are plain Python: objects, materials, scripted events, re
 
 | Scene | Shows |
 |---|---|
-| `backyard` | a watering can is tipped and fills a hammock, rubber ducks drop in and float, a corner slips off its post and the water cascades onto the deck |
+| `backyard` | a watering can is tipped and showers ~9 l into a hammock through its rose, rubber ducks drop in and float, a corner slips off its post and the water cascades onto the deck |
 | `balloon` | a dart pops a hanging water balloon in 16× slow motion; the rubber snaps back, the water keeps the balloon's shape, the dart flies through, the water falls into a wooden tub (crater, crown, Worthington jet) |
 | `hammock` | minimal fluid ↔ cloth test |
 | `floaters` | wood / foam float, steel sinks (rigid ↔ fluid) |
