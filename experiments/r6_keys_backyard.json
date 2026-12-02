@@ -10,11 +10,13 @@
   {"name": "B2 default", "look": ["experiments/looks/final_backyard.json"]},
   {"name": "B2 calm blur 0", "look": ["experiments/looks/final_backyard.json"],
    "mesh": {"dir": "mesh_calm0", "params": {"ghosts": ["deck"], "calm_blur": 0.0, "droplets": 6}}},
+  {"name": "B2 whitewater x2", "look": ["experiments/looks/final_backyard.json"], "set": ["whitewater.dir=whitewater_x2"]},
   {"name": "B3 softer deck", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B3"}},
   {"name": "B4 xsph 12", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B4"}},
   {"name": "B5 dry deck", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B5"}},
   {"name": "B6 cohesion 0.10", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B6"}},
   {"name": "B7 17 l", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B7"}},
-  {"name": "B8 open rose", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B8"}}
+  {"name": "B8 open rose", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B8"}},
+  {"name": "B9 17 l dry deck", "look": ["experiments/looks/final_backyard.json"], "sims": {"backyard": "out/r6/B9"}}
  ]
 }

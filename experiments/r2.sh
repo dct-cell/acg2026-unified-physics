@@ -3,7 +3,7 @@
 # everything the renders take from them. From the repository root:
 #
 #   export BLENDER=/path/to/blender-4.2/blender
-#   bash experiments/r2.sh                       (BALLOON_R=0.001 BACKYARD_R=0.0015 by default, see
+#   bash experiments/r2.sh                       (BALLOON_R=0.001 BACKYARD_R=0.001 by default, see
 #                                                 final_sims.sh; give r4.sh and final.sh the same)
 #
 # 1. checks at the final resolution: the balloon bursts with the water keeping its shape
