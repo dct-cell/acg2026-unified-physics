@@ -10,11 +10,13 @@ the frames a video uses (large runs are limited by disk space, not by simulation
 list, or "shots" for the frames of the scene's shot list (render settings "shots").
 
 --frames 0 only rewrites scene.json, e.g. after the scene's render settings or shots were edited: with
-the options of the run that made the frames (it refuses if anything but the render settings differs).
+the options of the run that made the frames (it refuses if anything but the render settings differs;
+scene.json keeps the scene's build arguments and SimParams in effect, defaults included).
 """
 
 import argparse
 import importlib.util
+import inspect
 import json
 import sys
 import time
@@ -61,6 +63,8 @@ def main():
         kwargs[k] = json.loads(v)
     mod = load_scene_module(args.scene)
     scene = mod.build(**kwargs)
+    build = inspect.signature(mod.build).bind(**kwargs)
+    build.apply_defaults()  # the scene's arguments in effect, defaults included
     for kv in args.param:
         k, v = kv.split("=", 1)
         if not hasattr(scene.params, k):
@@ -81,7 +85,7 @@ def main():
         from acgsim.export import FrameWriter
 
         out.mkdir(parents=True, exist_ok=True)
-        meta = world.static_metadata()
+        meta = {**world.static_metadata(), "build": dict(build.arguments)}
         if not args.frames and (out / "scene.json").exists():  # a refresh: only the render settings may change
             old = json.loads((out / "scene.json").read_text())
             new = json.loads(json.dumps(meta))

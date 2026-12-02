@@ -1,11 +1,14 @@
 """A moving nozzle (Emitter.motion): it pours what Emitter.count says, and the water leaves it with
-the nozzle's own velocity added.
+the nozzle's own velocity added. A rose (Emitter.holes, Emitter.dome) pours through its holes only,
+and its jets fan out.
 
 Run:  .venv/bin/python tests/test_emitter.py [arch]
 
 The nozzle slides along +x at U while it pours straight down at S, with gravity off: right after a
 layer leaves, its velocity must be (U, 0, -S). The amount poured over a flow that ramps up and down
-must match Emitter.count (which sizes the particle buffers).
+must match Emitter.count (which sizes the particle buffers). A rose with 40 % of its face open pours
+40 % of what the whole face would, and a jet at distance s from its axis moves sideways at S s / dome
+(it leaves along the normal of the domed face).
 """
 
 import sys
@@ -50,6 +53,20 @@ def main():
           f"(nozzle {U}, 0, {-S})")
     assert abs(poured - expected) <= 0.02 * expected + len(em.disc(2 * r)), (poured, expected)
     assert np.allclose(vel, (U, 0.0, -S), atol=0.03), vel
+
+    face = Emitter(radius=0.08, center=(0.0, 0.0, 0.5), speed=S, stop=0.3)
+    rose = Emitter(radius=0.08, center=(0.0, 0.0, 0.5), speed=S, stop=0.3, holes=0.4, dome=0.2)
+    share = rose.count(2 * r) / face.count(2 * r)
+    sc = Scene(prm, "rose")
+    sc.add_emitter(rose, capacity=rose.count(2 * r) + 100)
+    w = World(sc)
+    while w.n == 0:
+        w._emit(w.dt)  # the first layer, as it leaves the rose (no solver step yet)
+    x, v = w.x.to_numpy()[:w.n].astype(np.float64), w.v.to_numpy()[:w.n].astype(np.float64)
+    fan = np.abs(v[:, :2] - S / rose.dome * x[:, :2]).max()  # (the rose is still: no velocity of its own)
+    print(f"rose: {100 * share:.0f} % of the face pours; sideways speed off S s / dome by at most {fan:.1e} m/s")
+    assert abs(share - 0.4) < 0.01, share
+    assert fan < 1e-3, fan
     print("emitter ok")
 
 

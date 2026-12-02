@@ -13,6 +13,7 @@ One substep (dt = 1 / (fps * substeps)), following Macklin et al. 2014 ("Unified
 Particle layout: [cloth vertices | rigid particles | fluid particles | free slots for emitters].
 """
 
+import dataclasses
 import time
 from contextlib import contextmanager
 
@@ -285,6 +286,7 @@ class World:
             layer = Emitter.LAYER * self.spacing
             u, v = plane_basis(d)
             kick = speed * np.tan(np.radians(em.spread_deg)) / 2.0
+            fan = speed / em.dome if em.dome > 0.0 else 0.0
             start, count = self._discs[k]
             while self._emit_acc[k] >= layer:
                 self._emit_acc[k] -= layer
@@ -293,7 +295,7 @@ class World:
                     return
                 p = c + d * self._emit_acc[k]  # the layer has already moved this far out of the nozzle
                 self._spawn_layer(start, m, self.n, ti.math.vec3(*p), ti.math.vec3(*velocity), ti.math.vec3(*u),
-                                  ti.math.vec3(*v), kick)
+                                  ti.math.vec3(*v), kick, fan)
                 self.n += m
 
     def _move_pins(self, t):
@@ -495,17 +497,18 @@ class World:
 
     @ti.kernel
     def _spawn_layer(self, start: ti.i32, m: ti.i32, first: ti.i32, c: ti.math.vec3, vel: ti.math.vec3,
-                     u: ti.math.vec3, v: ti.math.vec3, kick: float):
+                     u: ti.math.vec3, v: ti.math.vec3, kick: float, fan: float):
         """One emitter layer: the nozzle's lattice disc in the plane (u, v) at c, all moving at vel (a
-        shower adds a random sideways kick)."""
+        shower adds a random sideways kick, a domed rose spreads its jets out at fan times their offset)."""
         for k in range(m):
             i = first + k
             off = self.emit_disc[start + k]
-            pos = c + off[0] * u + off[1] * v
+            side = off[0] * u + off[1] * v
+            pos = c + side
             self.x[i] = pos
             self.p[i] = pos
             self.rest[i] = pos
-            self.v[i] = vel + kick * (ti.randn() * u + ti.randn() * v)
+            self.v[i] = vel + fan * side + kick * (ti.randn() * u + ti.randn() * v)
             self.w[i] = 1.0
             self.phase[i] = FLUID
             self.group[i] = -1
@@ -556,6 +559,7 @@ class World:
             "radius": self.radius,
             "fps": self.params.fps,
             "substeps": self.params.substeps,
+            "params": dataclasses.asdict(self.params),  # what the frames were simulated with
             "domain": {"min": list(self.params.domain_min), "max": list(self.params.domain_max)},
             "cloths": [{"name": c.name, "triangles": np.asarray(c.triangles).tolist(), "vertices": coords(c.vertices),
                         "pre_tension": c.pre_tension, "pinned": np.asarray(c.pinned).tolist()}

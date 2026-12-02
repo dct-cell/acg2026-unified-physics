@@ -54,6 +54,7 @@ class SimParams:
     friction_static: float = 0.5
     friction_dynamic: float = 0.35
     fluid_wall_friction: float = 0.02
+    fluid_cloth_friction: Optional[float] = None  # water on cloth triangles (None: fluid_wall_friction)
     fluid_solid_gap: float = 2.0       # fluid-solid contact distance in units of r
     shell_thickness: float = 1.5       # particle-to-cloth-triangle contact distance in units of r
     cloth_dry_time: float = 30.0       # e-folding time of the exported cloth wetness (s)
@@ -126,7 +127,11 @@ class Emitter:
     """A nozzle pouring water between `start` and `stop`: layers of particles on the lattice points of a
     disc of `radius` around `center`, leaving along `direction` at `speed`. A moving nozzle (the spout
     of a watering can being tilted) gives motion(t) -> (center, direction, speed) instead, with t the
-    time since `start` (so restarting the emitter replays the motion); speed 0 is no flow."""
+    time since `start` (so restarting the emitter replays the motion); speed 0 is no flow.
+
+    A watering can's rose is a perforated dome: only the lattice points of its holes pour (`holes`, the
+    open share of the disc, a fixed random pattern), and each jet leaves along the dome's normal, i.e.
+    away from its centre of curvature `dome` behind the face, so the spray fans out."""
     center: tuple = (0.0, 0.0, 0.0)
     direction: tuple = (0.0, 0.0, -1.0)
     radius: float = 0.01
@@ -134,6 +139,8 @@ class Emitter:
     start: float = 0.0
     stop: float = 1e9
     spread_deg: float = 0.0               # random cone half-angle of the emitted velocities (a shower)
+    holes: float = 1.0                    # share of the disc's lattice points that pour
+    dome: float = 0.0                     # radius of curvature of the face (m); 0: flat, parallel jets
     motion: Optional[Callable] = None
 
     LAYER = 1.05  # distance between layers in particle spacings: just below rest density, no compressed jet
@@ -146,11 +153,15 @@ class Emitter:
         return np.asarray(c, float), d / np.linalg.norm(d), max(float(speed), 0.0)
 
     def disc(self, spacing: float) -> np.ndarray:
-        """In-plane offsets of one layer: the lattice points (spacing apart) inside the nozzle."""
+        """In-plane offsets of one layer: the lattice points (spacing apart) inside the nozzle, or of
+        its holes."""
         k = int(np.ceil(self.radius / spacing))
         ij = np.stack(np.meshgrid(np.arange(-k, k + 1), np.arange(-k, k + 1), indexing="ij"), -1).reshape(-1, 2)
         ij = ij * spacing
-        return ij[(ij ** 2).sum(1) <= self.radius * self.radius]
+        ij = ij[(ij ** 2).sum(1) <= self.radius * self.radius]
+        if self.holes < 1.0:
+            ij = ij[np.sort(np.random.default_rng(0).permutation(len(ij))[:round(self.holes * len(ij))])]
+        return ij
 
     def count(self, spacing: float) -> int:
         """Particles emitted from start to stop (for sizing the particle buffers)."""

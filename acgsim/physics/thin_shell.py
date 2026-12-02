@@ -38,7 +38,7 @@ class ShellContact:
         self.world = world
         self.cloth = cloth_solver
         self.tau = prm.shell_thickness * world.radius
-        self.mu_fluid = prm.fluid_wall_friction
+        self.mu_fluid = prm.fluid_wall_friction if prm.fluid_cloth_friction is None else prm.fluid_cloth_friction
         self.mu_s = prm.friction_static
         self.mu_k = prm.friction_dynamic
         self.dry_rate = 1.0 / prm.cloth_dry_time
