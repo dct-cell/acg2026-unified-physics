@@ -117,9 +117,15 @@ class RigidViews:
                 mesh = bpy.data.meshes.new(rm["name"])
                 set_geometry(mesh, np.asarray(rm["vertices"]), np.asarray(rm["triangles"]))
                 obj = link(bpy.data.objects.new(rm["name"], mesh))
-                light = rm.get("density", 500) < 1000
-                obj.data.materials.append(principled(rm["name"], color=(0.55, 0.36, 0.18) if light else (0.6, 0.6, 0.62),
-                                                     roughness=0.35 if light else 0.25, metallic=0.0 if light else 1.0))
+                if rm.get("material"):
+                    m = rm["material"]
+                    mat = principled(rm["name"], color=tuple(m["color"]), roughness=m.get("roughness", 0.5),
+                                     metallic=m.get("metallic", 0.0), **m.get("inputs", {}))
+                else:
+                    light = rm.get("density", 500) < 1000
+                    mat = principled(rm["name"], color=(0.55, 0.36, 0.18) if light else (0.6, 0.6, 0.62),
+                                     roughness=0.35 if light else 0.25, metallic=0.0 if light else 1.0)
+                obj.data.materials.append(mat)
                 obj.parent = body
             self.bodies.append(body)
 

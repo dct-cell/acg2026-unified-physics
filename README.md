@@ -90,6 +90,7 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r6.sh` | candidates for the final simulations at the radii of `final_sims.sh` (1 mm), one change each: backyard (the can's rose, canvas and deck friction, wetting, xsph, cohesion, 9 or 17 l) and balloon (xsph, cohesion); per candidate whitewater, wet maps, storyboard and numbers (`r6_metrics.py`), then keyframe sheets, preview videos and 256 vs 512 samples (~5 h, ~550 GB) |
 | `r6_final.sh` | the chosen pair (`r6_final.sh B2 W0`, after their parameters became the scenes' defaults) moved into place, then `final.sh` |
 | `final.sh` | every shot at 1920×1080 and `SAMPLES` (512) samples: `renders/final/{balloon,backyard,film}.mp4` (interrupted: run it again) |
+| `r7.sh` | the backyard again (17 l, camera pushing in and following the cascade, no set dressing) and the studio scenes (`dam_obstacles`, `buoyancy`, `trampoline`, `viscosity` in four materials), one simulation per GPU; their clips at 1920×1080 (the viscosity runs at 960×540 for a grid), the dam break as particles, `buoyancy_check.py`, and `renders/r7/film.mp4` with the balloon of `renders/final` (~5–6 h) |
 
 The final simulations' options live in `experiments/final_sims.sh` (`BALLOON_R`, `BACKYARD_R`: give
 r4 and final the values r2 ran with). Every `scene.json` keeps the scene's build arguments and
@@ -107,8 +108,12 @@ Scenes (`scenes/*.py`) are plain Python: objects, materials, scripted events, re
 
 | Scene | Shows |
 |---|---|
-| `backyard` | a watering can is tipped and showers ~9 l into a hammock through its rose, rubber ducks drop in and float, a corner slips off its post and the water cascades onto the deck |
+| `backyard` | a watering can is tipped and showers 17 l into a hammock through its rose, rubber ducks drop in and float, a corner slips off its post and the water cascades onto the deck |
 | `balloon` | a dart pops a hanging water balloon in 16× slow motion; the rubber snaps back, the water keeps the balloon's shape, the dart flies through, the water falls into a wooden tub (crater, crown, Worthington jet) |
+| `dam_obstacles` | studio: a dam break splits around an anchored granite pillar, topples a stack of pine blocks and floats two ducks (fluid ↔ rigid, rigid ↔ rigid) |
+| `buoyancy` | studio: eight bodies from 120 to 7800 kg/m³ dropped into a tank; the light ones float as deep as their density relative to water's (`experiments/buoyancy_check.py` measures it), the dense ones sink |
+| `trampoline` | studio: a 3 l ball of water drives an elastic sheet down and is thrown back up; then a duck drops into the pool (fluid ↔ cloth, rigid ↔ cloth) |
+| `viscosity` | studio: one duck-shaped blob as water, syrup, honey or slime (`--set 'material="honey"'`): XSPH smoothing at the rate that gives ν = xsph·h²/22, with enough substeps; the water's own settings are untouched |
 | `hammock` | minimal fluid ↔ cloth test |
 | `floaters` | wood / foam float, steel sinks (rigid ↔ fluid) |
 | `dam_break` | fluid only |

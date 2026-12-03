@@ -1,14 +1,19 @@
-"""The compilation (60-90 s): a title, the two clips with what couples to what written in, the
-simulation side by side with its render, and credits.
+"""The compilation (60-120 s): a title, the clips with what couples to what written in, shots
+as the simulation side by side with their render, a grid of runs of one scene, and credits.
 
     python scripts/compile_film.py --balloon renders/balloon_final --backyard renders/backyard_final \
         --particles renders/balloon_particles --split balloon:impact --author "Your Name" \
         --out renders/film.mp4
+    # more clips after those two, a split screen of one of them, and a 2x2 grid of four runs:
+        --clip dam_obstacles=renders/r7/dam_obstacles --extra-split dam_obstacles:collapse=renders/r7/dam_particles \
+        --grid viscosity=renders/r7/viscosity_water,renders/r7/viscosity_syrup,...
 
 The clips are what make_video.py --shots makes: <clip>.mp4, <clip>.edit.json and the
-frames of every shot in <clip>/<shot>/. The split screen needs the same shot rendered as particles:
+frames of every shot in <clip>/<shot>/; FILM below has a card and notes for each by name. A split
+screen (shown after its clip) needs the same shot rendered as particles:
     python scripts/make_video.py out/balloon --shots impact --look experiments/looks/particles.json \
         --res 1920 1080 --samples 128 --gpus 8 --out renders/balloon_particles
+The grid's runs have one shot each, with the same frames (FILM's "panels" label them).
 FILM below holds the words (cards, notes, credits); --font takes a font with CJK glyphs for other
 languages (the default, DejaVu Sans, comes with matplotlib).
 """
@@ -40,19 +45,45 @@ FILM = {
             "pop": ("RIGID → CLOTH", "The dart's point cuts the latex; the crack runs at ~20 m/s."),
             "peel": ("CLOTH → FLUID", "The stretched rubber snaps back faster than the water can fall."),
             "fall": ("FLUID", "{particles} water particles in one position-based solver."),
-            "impact": ("FLUID ↔ FLUID", "Crater, crown and rebound jet: the ball meets the tub at 4.5 m/s."),
-            "jet": ("FLUID → SOLID", "Spray, foam and bubbles from the same particles; the wood gets wet."),
+            "impact": ("FLUID ↔ FLUID", "Crater, crown and rebound jet: the ball meets the tub at 4.8 m/s."),
+            "jet": ("FLUID → SOLID", "The jet falls back; the wood is wet where the water has been."),
         },
     },
     "backyard": {
         "card": ("Backyard", "a watering can, a hammock and three rubber ducks"),
         "notes": {
-            "opening": ("FLUID → CLOTH", "The water's weight stretches the canvas."),
+            "opening": ("FLUID → CLOTH", "17 litres: the water's weight stretches the canvas."),
             "ducks": ("RIGID ↔ FLUID", "Shape-matched ducks drop in, splash and float."),
-            "pour": ("FLUID", "The stream follows the spout as the can is tipped."),
+            "pour": ("FLUID", "Jets from the rose's holes fan out as the can is tipped."),
             "slip": ("CLOTH → FLUID, RIGID", "A corner slips off its post: the hammock tips and spills."),
             "aftermath": ("FLUID → RIGID", "The water washes the ducks out onto the deck."),
         },
+    },
+    "dam_obstacles": {
+        "card": ("Dam break", "a column of water against a granite pillar, toy blocks and two ducks"),
+        "notes": {
+            "collapse": ("FLUID ↔ RIGID", "The wave splits around the anchored pillar, topples the stack, lifts the ducks."),
+            "slosh": ("RIGID ↔ RIGID", "Blocks and ducks knock into each other and ride the slosh."),
+        },
+    },
+    "buoyancy": {
+        "card": ("Buoyancy", "eight bodies from 120 to 7800 kg/m³ dropped into water"),
+        "notes": {
+            "drops": ("RIGID ↔ FLUID", "Foam, a duck, pine, ice, plastic, brick, steel: nothing about floating is scripted."),
+            "waterline": ("ARCHIMEDES", "The lighter a body, the higher it rides; the denser than water sink."),
+        },
+    },
+    "trampoline": {
+        "card": ("Trampoline", "three litres of water and a duck on an elastic sheet"),
+        "notes": {
+            "impact": ("FLUID ↔ CLOTH", "The water drives the sheet down; the sheet throws it back up."),
+            "settle": ("FLUID → CLOTH", "The water it caught sloshes in the sheet as it swings."),
+            "duck": ("RIGID ↔ CLOTH, FLUID", "A duck drops into the pool and bounces on the sheet."),
+        },
+    },
+    "viscosity": {
+        "card": ("Viscosity", "the same duck as water, syrup, honey and slime"),
+        "panels": ["Water", "Syrup  ·  ν = 3×10⁻³ m²/s", "Honey  ·  ν = 1×10⁻² m²/s", "Slime  ·  ν = 6×10⁻² m²/s"],
     },
     "split": ("SIMULATION", "RENDER  ·  Blender Cycles"),
     "credits": ["Simulation and rendering: {author}", "Taichi  ·  Blender Cycles  ·  NumPy and SciPy",
@@ -198,6 +229,39 @@ def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, typ
             "-t", f"{seconds:.3f}", *ENCODE, target])
 
 
+def grid_segment(clips, labels, target, tmp, type_):
+    """Runs of one scene in a 2x2 grid over their one shot (the same frames in each), each labelled."""
+    edits = [Edit.read(Path(f"{c}.edit.json")) for c in clips]
+    shot = edits[0].shots[0]
+    for clip, edit in zip(clips, edits):
+        missing = [f for f in shot["frames"] if not (Path(clip) / shot["name"] / f"{f:05d}.png").exists()]
+        if missing or edit.shots[0]["frames"] != shot["frames"]:
+            raise SystemExit(f"{clip}/{shot['name']} does not have the frames of {clips[0]}/{shot['name']}")
+    half = (SIZE[0] // 2, SIZE[1] // 2)
+    face = type_.face(30, bold=True)
+    overlay = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    for i, label in enumerate(labels):
+        x, y = (i % 2) * half[0] + 28, (i // 2) * half[1] + 24
+        w = draw.textlength(label, font=face)
+        draw.rounded_rectangle((x - 14, y - 8, x + w + 14, y + 44), radius=10, fill=(0, 0, 0, 120))
+        draw.text((x, y), label, font=face, fill=(255, 255, 255, 240))
+    draw.rectangle((half[0] - 1, 0, half[0] + 1, SIZE[1]), fill=(255, 255, 255, 255))
+    draw.rectangle((0, half[1] - 1, SIZE[0], half[1] + 1), fill=(255, 255, 255, 255))
+    seq = Path(tmp) / "grid"
+    seq.mkdir()
+    for k, f in enumerate(shot["frames"]):
+        img = Image.new("RGB", SIZE)
+        for i, clip in enumerate(clips):
+            panel = Image.open(Path(clip) / shot["name"] / f"{f:05d}.png").convert("RGB").resize(half, Image.LANCZOS)
+            img.paste(panel, ((i % 2) * half[0], (i // 2) * half[1]))
+        Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(seq / f"{k:05d}.png")
+    seconds = len(shot["frames"]) / FPS
+    ffmpeg(["-framerate", FPS, "-i", seq / "%05d.png", "-vf", f"{fades(seconds)},format=yuv420p",
+            "-t", f"{seconds:.3f}", *ENCODE, target])
+    return seconds
+
+
 def concat(parts, target):
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
         fh.write("".join(f"file '{Path(p).resolve()}'\n" for p in parts))
@@ -220,6 +284,10 @@ def main():
     ap.add_argument("--backyard", required=True)
     ap.add_argument("--particles", default=None, help="the split-screen shot rendered as particles (directory)")
     ap.add_argument("--split", default="balloon:impact", help="clip:shot for the split screen")
+    ap.add_argument("--clip", action="append", default=[], help="name=clip: one more clip, after the others")
+    ap.add_argument("--extra-split", action="append", default=[],
+                    help="name:shot=directory: one more split screen (the shot rendered as particles)")
+    ap.add_argument("--grid", default=None, help="name=clip,clip,clip,clip: four runs of one scene in a grid")
     ap.add_argument("--author", default="Your Name")
     ap.add_argument("--font", default=None, help="a .ttf/.ttc for the words (e.g. one with CJK glyphs)")
     ap.add_argument("--out", required=True)
@@ -227,44 +295,63 @@ def main():
 
     type_ = Type(args.font)
     clips = {"balloon": Path(args.balloon.removesuffix(".mp4")), "backyard": Path(args.backyard.removesuffix(".mp4"))}
+    for spec in args.clip:
+        name, path = spec.split("=", 1)
+        clips[name] = Path(path.removesuffix(".mp4"))
+    splits = {}  # clip name -> [(shot, particles directory)]
+    if args.particles:
+        which, shot = args.split.split(":")
+        splits.setdefault(which, []).append((shot, args.particles))
+    for spec in args.extra_split:
+        key, path = spec.split("=", 1)
+        which, shot = key.split(":")
+        splits.setdefault(which, []).append((shot, path))
     edits = {k: Edit.read(Path(f"{c}.edit.json")) for k, c in clips.items()}
     out = Path(args.out)
-    parts = []
+    parts, total = [], 0.0
     with tempfile.TemporaryDirectory() as tmp:
         seg = lambda name: Path(tmp) / f"{len(parts):02d}_{name}.mp4"  # noqa: E731
+
+        def title_card(name, ground):
+            nonlocal total
+            parts.append(seg(f"{name}_card"))
+            still_segment(card(ground, [(FILM[name]["card"][0], 72, True, 1.0), (FILM[name]["card"][1], 32, False, 0.8)],
+                               type_), 3.0, parts[-1], tmp)
+            total += 3.0
+
         title, subtitle = FILM["title"]
         ground = backdrop(f"{clips['balloon']}.mp4", edits["balloon"].length * 0.55)
         parts.append(seg("title"))
         still_segment(card(ground, [(title, 84, True, 1.0), (subtitle, 34, False, 0.85),
                                     (f"ACG 2026  ·  {args.author}", 30, False, 0.7)], type_), 5.0, parts[-1], tmp)
-        for name in ("balloon", "backyard"):
+        total += 5.0
+        for name in clips:
             spec, edit = FILM[name], edits[name]
             first = next((s["name"] for s in edit.shots), None)
             notes = {k: (label, text.format(particles=particle_count(edit, k)))
                      for k, (label, text) in spec["notes"].items() if any(s["name"] == k for s in edit.shots)}
-            parts.append(seg(f"{name}_card"))
-            ground = backdrop(f"{clips[name]}.mp4", 0.5 if first else 0.0)
-            still_segment(card(ground, [(spec["card"][0], 72, True, 1.0), (spec["card"][1], 32, False, 0.8)], type_),
-                          3.0, parts[-1], tmp)
+            title_card(name, backdrop(f"{clips[name]}.mp4", min(0.5, 0.5 * edit.length) if first else 0.0))
             parts.append(seg(name))
             clip_segment(clips[name], notes, parts[-1], tmp, type_)
-        if args.particles:
-            which, shot = args.split.split(":")
-            meta = load_meta(edits[which].sim)
-            cfg = resolve(meta.get("render", {}))
-            parts.append(seg("split"))
-            split_segment(clips[which], args.particles, shot, cfg, particle_count(edits[which], shot), parts[-1],
-                          tmp, type_)
+            total += edit.length
+            for shot, particles in splits.get(name, []):
+                cfg = resolve(load_meta(edit.sim).get("render", {}))
+                parts.append(seg(f"{name}_split"))
+                split_segment(clips[name], particles, shot, cfg, particle_count(edit, shot), parts[-1], tmp, type_)
+                total += next(s["duration"] for s in edit.shots if s["name"] == shot)
+        if args.grid:
+            name, paths = args.grid.split("=", 1)
+            runs = [Path(p.removesuffix(".mp4")) for p in paths.split(",")]
+            title_card(name, backdrop(f"{runs[-1]}.mp4", 0.6 * Edit.read(Path(f"{runs[-1]}.edit.json")).length))
+            parts.append(seg(name))
+            total += grid_segment(runs, FILM[name]["panels"], parts[-1], tmp, type_)
         lines = [(line.format(author=args.author), 34 if k == 0 else 28, k == 0, 1.0 if k == 0 else 0.8)
                  for k, line in enumerate(FILM["credits"])]
         parts.append(seg("credits"))
         still_segment(card(Image.new("RGB", SIZE), lines, type_), 7.0, parts[-1], tmp)
+        total += 7.0
         out.parent.mkdir(parents=True, exist_ok=True)
         concat(parts, out)
-    total = 5.0 + 2 * 3.0 + sum(e.length for e in edits.values()) + 7.0
-    if args.particles:
-        which, shot = args.split.split(":")
-        total += next(s["duration"] for s in edits[which].shots if s["name"] == shot)
     print(f"film: {out} ({total:.1f} s)")
     (out.with_suffix(".json")).write_text(json.dumps({"parts": [p.name for p in parts]}))
 

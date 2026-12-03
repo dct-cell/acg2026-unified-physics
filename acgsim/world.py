@@ -579,4 +579,6 @@ class World:
                 "particle_density": np.round(body.densities(), 3).tolist(),
                 "model": body.render_model,
             })
+            if body.material:  # only then: scene.json of scenes without stays as it was
+                meta["rigids"][-1]["material"] = body.material
         return meta
