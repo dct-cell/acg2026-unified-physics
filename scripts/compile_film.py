@@ -74,16 +74,16 @@ FILM = {
         },
     },
     "trampoline": {
-        "card": ("Trampoline", "three litres of water and a duck on an elastic sheet"),
+        "card": ("Taut canvas", "three litres of water dropped onto a stretched sheet"),
         "notes": {
-            "impact": ("FLUID ↔ CLOTH", "The water drives the sheet down; the sheet throws it back up."),
-            "settle": ("FLUID → CLOTH", "The water it caught sloshes in the sheet as it swings."),
-            "duck": ("RIGID ↔ CLOTH, FLUID", "A duck drops into the pool and bounces on the sheet."),
+            "impact": ("FLUID ↔ CLOTH", "The ball bursts on the canvas; the sheet gives and springs back."),
+            "settle": ("FLUID → CLOTH", "The water runs off its edges; what the dip holds sloshes and settles."),
         },
     },
     "viscosity": {
-        "card": ("Viscosity", "the same duck as water, syrup, honey and slime"),
-        "panels": ["Water", "Syrup  ·  ν = 3×10⁻³ m²/s", "Honey  ·  ν = 1×10⁻² m²/s", "Slime  ·  ν = 6×10⁻² m²/s"],
+        "card": ("Viscosity", "a duck of honey dropped into a glass tank"),
+        "notes": {"drop": ("VISCOSITY", "Honey, ν = 3×10⁻² m²/s: 30 000 times water's. It slumps for seconds.")},
+        "panels": ["Water", "Syrup  ·  ν = 3×10⁻³ m²/s", "Honey  ·  ν = 3×10⁻² m²/s", "Slime  ·  ν = 6×10⁻² m²/s"],
     },
     "split": ("SIMULATION", "RENDER  ·  Blender Cycles"),
     "credits": ["Simulation and rendering: {author}", "Taichi  ·  Blender Cycles  ·  NumPy and SciPy",

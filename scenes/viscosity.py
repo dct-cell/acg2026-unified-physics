@@ -1,12 +1,12 @@
-"""Studio: one duck-shaped blob as water, syrup, honey and slime, dropped into a glass tank (viscosity).
+"""Studio: a duck-shaped blob of water, syrup, honey or slime dropped into a glass tank (viscosity).
 
-Four runs of the same scene (build's `material`), shown side by side: water splashes and runs out
-flat at once; syrup spreads without splashing; honey slumps into a thick puddle; slime keeps a
-wobbling dome. Viscosity is XSPH velocity smoothing (physics/fluid.py) at the rate that gives the
-material's kinematic viscosity nu = xsph h^2 / 22 (h^2 / 22: the Laplacian the smoothing applies, for
-the poly6 kernel's second moment 3 h^2 / 11), with enough substeps that it stays below one full
-smoothing per substep. The water is the hero scenes' (scenes/balloon.py WATER); the other materials
-change nothing about it.
+One scene, one material per run (build's `material`). Water runs out flat in a quarter of a second
+and syrup slumps into a puddle as fast; honey (nu = 3e-2 m^2/s, 30 000 times water's) slumps for
+the whole eight seconds; slime keeps a sagging dome. Viscosity is XSPH velocity smoothing
+(physics/fluid.py) at the rate that gives the material's kinematic viscosity nu = xsph h^2 / 22
+(h^2 / 22: the Laplacian the smoothing applies, for the poly6 kernel's second moment 3 h^2 / 11),
+with enough substeps that it stays below one full smoothing per substep. The water is the hero
+scenes' (scenes/balloon.py WATER); the other materials change nothing about it.
 """
 
 import numpy as np
@@ -18,17 +18,17 @@ from scenes.studio import DUCK, ROOT, STUDIO_WATER, substeps, tank
 
 HALF = (0.2, 0.15, 0.15)          # the tank's inside: 0.4 x 0.3 m, 0.3 m high
 DROP = 0.03                       # m, the blob's lowest point above the floor: gravity, not the impact, shapes it
-# nu (m^2/s: golden syrup, cold honey, toy slime), cohesion, adhesion, wall friction; colour of the
+# nu (m^2/s: golden syrup, thick honey, toy slime), cohesion, adhesion, wall friction; colour of the
 # light the material lets through and its density for the renderer's absorbing volume (water: the
 # studio's). A blob this size slumps within a frame below ~1e-2 m^2/s and over seconds near 1e-1.
 MATERIALS = {
     "water": None,
     "syrup": {"nu": 3e-3, "cohesion": 0.15, "adhesion": 0.1, "friction": 0.5, "color": (0.96, 0.78, 0.42), "density": 8.0},
-    "honey": {"nu": 1e-2, "cohesion": 0.2, "adhesion": 0.2, "friction": 0.8, "color": (0.95, 0.55, 0.12), "density": 20.0},
+    "honey": {"nu": 3e-2, "cohesion": 0.2, "adhesion": 0.2, "friction": 0.8, "color": (0.95, 0.55, 0.12), "density": 20.0},
     "slime": {"nu": 6e-2, "cohesion": 0.35, "adhesion": 0.35, "friction": 1.0, "color": (0.45, 0.95, 0.3), "density": 12.0},
 }
 
-CAMERA = {"location": (0.07, -0.47, 0.21), "target": (0.0, 0.0, 0.045), "lens": 35.0, "fstop": 8.0}
+CAMERA = {"location": (0.07, -0.47, 0.21), "target": (0.0, 0.0, 0.045), "lens": 45.0, "fstop": 8.0}
 SHOTS = [{"name": "drop", "frames": "0:480:2", "transition": "cut", "camera": {"mode": "static", **CAMERA}}]
 
 
