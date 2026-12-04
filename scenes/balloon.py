@@ -55,9 +55,9 @@ DRESSING = [prop("potted_plant_02", -1.2, -1.25), prop("planter_box_02", 1.1, 1.
             prop("potted_plant_01", 1.7, 0.9), prop("garden_gloves_01", -0.62, 0.55, turn=40.0),
             prop("trowel_01", -0.75, 0.38, turn=-20.0, lift=0.047)]
 
-# Single continuous view (480 fps sim -> 16x slow motion at 30 fps, 8x during the fall): from a tripod
-# for the burst, then, as the water falls, the camera cranes up and in to look down into the tub, where
-# the water's surface mirrors the sky (from low down one sees through it to the wood).
+# Single continuous view (480 fps sim -> 16x slow motion at 30 fps, easing to 4x as the water calms):
+# from a tripod for the burst, then, as the water falls, the camera cranes up and in to look down into
+# the tub, where the water's surface mirrors the sky (from low down one sees through it to the wood).
 # Split into contiguous cut shots sharing one camera so captions and the split-screen still work.
 _CAM_LOC = (-0.45, -1.50, 1.00)
 _CAM_TUB = (-0.25, -0.92, 1.02)
@@ -76,7 +76,10 @@ SHOTS = [
     {"name": "peel",   "frames": "150:200:1", "transition": "cut", "camera": _BALLOON_CAMERA},
     {"name": "fall",   "frames": "200:352:2", "transition": "cut", "camera": _BALLOON_CAMERA},  # 8x
     {"name": "impact", "frames": "352:470:1", "transition": "cut", "camera": _BALLOON_CAMERA},
-    {"name": "jet",    "frames": "470:640:1", "transition": "cut", "camera": _BALLOON_CAMERA},
+    {"name": "jet",    "frames": "470:700:1", "transition": "cut", "camera": _BALLOON_CAMERA},
+    # the jet falls back and the waves it made cross the tub and die away; the slow motion eases off
+    {"name": "settle", "frames": "700:1100:2", "transition": "cut", "camera": _BALLOON_CAMERA},  # 8x
+    {"name": "calm",   "frames": "1100:1800:4", "transition": "cut", "camera": _BALLOON_CAMERA},  # 4x
 ]
 
 

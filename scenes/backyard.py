@@ -96,19 +96,19 @@ class WateringCan:
         speed = self.speed * np.sqrt(np.clip((tilt - FLOW_TILT) / (POUR_TILT - FLOW_TILT), 0.0, 1.0))
         return face, R @ ROSE_AXIS, speed
 
-# Single continuous view from the front left (60 fps sim -> step 2 is real time at 30 fps, step 1 is
-# 2x slow motion): a slow push-in that keeps the whole can in the frame while it pours (until 6.0 s),
-# then in and down to the front-right corner as it slips, and on down to the water spreading over
-# the deck (17 l: ~1.7 m2, 90 % within ~0.7 m of the corner). Contiguous cut shots share the camera
-# so captions still work without jarring cuts.
+# Single continuous view from the front left, slowly pushing in while the can pours and then
+# following the water down (60 fps sim -> step 2 is real time at 30 fps, step 1 is 2x slow motion).
+# It looks down by 16 degrees, enough to see over the hammock's near edge into the water standing in
+# it: from any lower the edge hides the pool and the ducks floating in it. Contiguous cut shots share
+# the camera so captions still work without jarring cuts.
 _BACKYARD_CAMERA = {
     "mode": "keys",
     "fstop": 5.6,
     "keys": [
-        {"frame": 0,   "location": (-0.55, -3.00, 1.30), "target": (0.05, 0.12, 0.88), "lens": 38.0},
-        {"frame": 360, "location": (-0.45, -2.70, 1.20), "target": (0.08, 0.08, 0.82), "lens": 40.0},
-        {"frame": 430, "location": (-0.25, -2.45, 1.10), "target": (0.30, -0.25, 0.28), "lens": 32.0},
-        {"frame": 600, "location": (-0.10, -2.50, 1.30), "target": (0.40, -0.45, 0.10), "lens": 30.0},
+        {"frame": 42,  "location": (-0.55, -3.30, 1.80), "target": (-0.02, 0.08, 0.84), "lens": 38.0},
+        {"frame": 360, "location": (-0.30, -3.00, 1.72), "target": (-0.02, 0.05, 0.80), "lens": 40.0},
+        {"frame": 430, "location": (-0.15, -2.70, 1.55), "target": (0.18, -0.20, 0.40), "lens": 34.0},
+        {"frame": 600, "location": (0.00, -2.55, 1.55), "target": (0.30, -0.32, 0.10), "lens": 32.0},
     ],
 }
 SHOTS = [

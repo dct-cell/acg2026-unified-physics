@@ -46,7 +46,9 @@ FILM = {
             "peel": ("CLOTH → FLUID", "The stretched rubber snaps back faster than the water can fall."),
             "fall": ("FLUID", "{particles} water particles in one position-based solver."),
             "impact": ("FLUID ↔ FLUID", "Crater, crown and rebound jet: the ball meets the tub at 4.8 m/s."),
-            "jet": ("FLUID → SOLID", "The jet falls back; the wood is wet where the water has been."),
+            "jet": ("FLUID → SOLID", "A Worthington jet 26 cm tall; the wood is wet where the water has been."),
+            "settle": ("FLUID", "The jet falls back. Waves cross the tub at 1.2 m/s and reflect off its wall."),
+            "calm": ("FLUID", "Four times slower than before, and the surface comes back to rest."),
         },
     },
     "backyard": {
@@ -194,10 +196,10 @@ def clip_segment(clip, notes, target, tmp, type_):
     ffmpeg([*inputs, "-filter_complex", ";".join(chain), "-map", "[out]", "-t", f"{edit.length:.3f}", *ENCODE, target])
 
 
-def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, type_):
+def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, type_, sweep=(0.72, 0.32)):
     """One shot as the simulation (particles, left) and as rendered (right); the divider sweeps from
-    the right to the left over the shot, so it ends as the render. Graded as the shot was (the edit
-    records it; else the scene's grade)."""
+    `sweep[0]` to `sweep[1]` of the width over the shot, so it ends as the render. Graded as the shot
+    was (the edit records it; else the scene's grade)."""
     edit = Edit.read(Path(f"{clip}.edit.json"))
     shot = next(s for s in edit.shots if s["name"] == shot_name)
     grade = shot.get("grade") or cfg["grade"]
@@ -217,7 +219,7 @@ def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, typ
         sim = Image.open(Path(particles) / shot_name / f"{f:05d}.png").convert("RGB").resize(SIZE)
         ren = Image.open(Path(clip) / shot_name / f"{f:05d}.png").convert("RGB").resize(SIZE)
         u = k / max(len(frames) - 1, 1)
-        x = int(SIZE[0] * (0.8 - 0.6 * (u * u * (3 - 2 * u))))  # smoothstep from 80 % to 20 % of the width
+        x = int(SIZE[0] * (sweep[0] + (sweep[1] - sweep[0]) * (u * u * (3 - 2 * u))))  # smoothstep across
         img = ren.copy()
         img.paste(sim.crop((0, 0, x, SIZE[1])), (0, 0))
         ImageDraw.Draw(img).rectangle((x - 2, 0, x + 1, SIZE[1]), fill=(255, 255, 255))

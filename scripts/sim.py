@@ -121,7 +121,8 @@ def main():
             viewer.save(Path(args.out or f"out/{scene.name}") / "snaps" / f"{fr:05d}.png")
         if fr % 20 == 0 or fr == args.frames - 1:
             v = world.v.to_numpy()[: world.n]
-            print(f"[sim] frame {fr:4d}  n={world.n:7d}  max|v|={np.linalg.norm(v, axis=1).max():6.2f} m/s  "
+            fastest = np.linalg.norm(v, axis=1).max() if world.n else 0.0  # a scene can start empty (an emitter)
+            print(f"[sim] frame {fr:4d}  n={world.n:7d}  max|v|={fastest:6.2f} m/s  "
                   f"avg {1000 * t_sim / (fr + 1):7.1f} ms/frame")
     if writer:
         writer.close()

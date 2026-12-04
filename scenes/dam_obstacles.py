@@ -24,9 +24,9 @@ ANCHORED = 1e9                    # release time of the pillar: never
 CAMERA = {"location": (0.5, -1.42, 0.72), "target": (-0.02, 0.0, 0.2), "lens": 28.0, "fstop": 5.6}
 SHOTS = [
     {"name": "collapse", "frames": "0:120:1", "transition": "cut", "camera": {"mode": "static", **CAMERA}},
-    # ends at 3.5 s: later, in the dying slosh, a duck can roll over and keep rolling (the water slides
+    # ends at 3 s: later, in the dying slosh, a duck can roll over and keep rolling (the water slides
     # freely along bodies: nothing damps a light body's turning as real water's viscosity would)
-    {"name": "slosh", "frames": "120:210:2", "transition": "cut", "camera": {"mode": "static", **CAMERA}},
+    {"name": "slosh", "frames": "120:180:2", "transition": "cut", "camera": {"mode": "static", **CAMERA}},
 ]
 
 
