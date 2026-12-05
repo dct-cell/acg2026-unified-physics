@@ -93,6 +93,7 @@ exported); every round but the last leaves a few MB to look at in `renders/ab/<r
 | `r7.sh` | the backyard again (17 l, camera pushing in and following the cascade, no set dressing) and the studio scenes (`dam_obstacles`, `buoyancy`, `trampoline`, `viscosity` in four materials), one simulation per GPU; their clips at 1920×1080 (the viscosity runs at 960×540 for a grid), the dam break as particles, `buoyancy_check.py`, and `renders/r7/film.mp4` with the balloon of `renders/final` (~5–6 h) |
 | `r8.sh` | after r7: the sheet as taut canvas, honey alone at 1920×1080, the dam break ending at 3.5 s (r7's frames, no new simulation), and `renders/r8/film.mp4` (~1.5 h) |
 | `r9.sh` | after r7: the balloon simulated to 1800 frames (the jet falls back and the surface calms, the slow motion easing 16× → 4×), the backyard and the dam break rendered again with the reviewed camera and length (r7's frames), the impact and jet as particles, `renders/r9/film.mp4` (~6 h) |
+| `r10.sh` | after r9: the dam break simulated at 240 frames per second, so it can be shown again four times slower with frames of its own, with a card and the split screen on the replay; `renders/r10/film.mp4` (~45 min) |
 
 The final simulations' options live in `experiments/final_sims.sh` (`BALLOON_R`, `BACKYARD_R`: give
 r4 and final the values r2 ran with). Every `scene.json` keeps the scene's build arguments and

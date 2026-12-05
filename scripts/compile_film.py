@@ -68,6 +68,10 @@ FILM = {
             "slosh": ("RIGID ↔ RIGID", "Blocks and ducks knock into each other and ride the slosh."),
         },
     },
+    "dam_replay": {
+        "card": ("Once more, half the speed", "the first 1.4 seconds, stretched over five"),
+        "notes": {"replay": ("FLUID ↔ RIGID", "4x slower: the wave reaches the pillar, the stack and the ducks.")},
+    },
     "buoyancy": {
         "card": ("Buoyancy", "eight bodies from 120 to 7800 kg/m³ dropped into water"),
         "notes": {
