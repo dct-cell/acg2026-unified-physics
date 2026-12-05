@@ -176,28 +176,34 @@ def still_segment(img, seconds, target, tmp):
             "-vf", f"{fades(seconds)},format=yuv420p", *ENCODE, target])
 
 
-def clip_segment(clip, notes, target, tmp, type_):
-    """A clip with its notes, each over its shot (faded in and out), the whole faded at both ends."""
+def clip_segment(clip, notes, target, tmp, type_, drop=0.0):
+    """A clip with its notes, each over its shot (faded in and out), the whole faded at both ends.
+    `drop`: seconds cut from its end, for a tail the compilation does not need (the clip itself and
+    any split screen of it are untouched)."""
     edit = Edit.read(Path(f"{clip}.edit.json"))
+    length = edit.length - drop
+    if length < 1.0:
+        raise SystemExit(f"{clip}: dropping {drop} s of {edit.length:.1f} s leaves nothing")
     video = Path(f"{clip}.mp4")
     inputs, last = ["-i", video], "[base]"
     chain = [f"[0:v]scale={SIZE[0]}:{SIZE[1]}:flags=lanczos,setsar=1[base]"]  # previews are rendered smaller
     k = 0
     for shot in edit.shots:
-        if shot["name"] not in notes:
+        a = shot["start"] + (shot["fade"] or 0.0) + 0.3
+        b = min(shot["start"] + shot["duration"], length) - 0.3
+        if shot["name"] not in notes or b - a < 0.9:  # no room for a note that fades in and out
             continue
         k += 1
         png = Path(tmp) / f"{Path(clip).name}_{shot['name']}.png"
         note(*notes[shot["name"]], type_).save(png)
-        a = shot["start"] + (shot["fade"] or 0.0) + 0.3
-        b = shot["start"] + shot["duration"] - 0.3
-        inputs += ["-loop", "1", "-t", f"{edit.length:.3f}", "-i", png]
+        inputs += ["-loop", "1", "-t", f"{length:.3f}", "-i", png]
         chain.append(f"[{k}:v]format=rgba,fade=t=in:st={a:.3f}:d=0.4:alpha=1,"
                      f"fade=t=out:st={b - 0.4:.3f}:d=0.4:alpha=1[n{k}]")
         chain.append(f"{last}[n{k}]overlay=x=80:y=H-h-80:enable='between(t,{a:.3f},{b:.3f})'[v{k}]")
         last = f"[v{k}]"
-    chain.append(f"{last}{fades(edit.length)},format=yuv420p[out]")
-    ffmpeg([*inputs, "-filter_complex", ";".join(chain), "-map", "[out]", "-t", f"{edit.length:.3f}", *ENCODE, target])
+    chain.append(f"{last}{fades(length)},format=yuv420p[out]")
+    ffmpeg([*inputs, "-filter_complex", ";".join(chain), "-map", "[out]", "-t", f"{length:.3f}", *ENCODE, target])
+    return length
 
 
 def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, type_, sweep=(0.72, 0.32)):
@@ -294,6 +300,9 @@ def main():
     ap.add_argument("--extra-split", action="append", default=[],
                     help="name:shot=directory: one more split screen (the shot rendered as particles)")
     ap.add_argument("--grid", default=None, help="name=clip,clip,clip,clip: four runs of one scene in a grid")
+    ap.add_argument("--shorten", action="append", default=[],
+                    help="name=seconds: cut that long off the end of a clip, here only (its own file "
+                         "and its split screen keep it)")
     ap.add_argument("--author", default="Your Name")
     ap.add_argument("--font", default=None, help="a .ttf/.ttc for the words (e.g. one with CJK glyphs)")
     ap.add_argument("--out", required=True)
@@ -312,6 +321,13 @@ def main():
         key, path = spec.split("=", 1)
         which, shot = key.split(":")
         splits.setdefault(which, []).append((shot, path))
+    shorten = {}
+    for spec in args.shorten:
+        name, seconds = spec.split("=", 1)
+        shorten[name] = float(seconds)
+    unknown = set(shorten) - set(clips)
+    if unknown:
+        raise SystemExit(f"--shorten names no clip: {sorted(unknown)}")
     edits = {k: Edit.read(Path(f"{c}.edit.json")) for k, c in clips.items()}
     out = Path(args.out)
     parts, total = [], 0.0
@@ -338,8 +354,7 @@ def main():
                      for k, (label, text) in spec["notes"].items() if any(s["name"] == k for s in edit.shots)}
             title_card(name, backdrop(f"{clips[name]}.mp4", min(0.5, 0.5 * edit.length) if first else 0.0))
             parts.append(seg(name))
-            clip_segment(clips[name], notes, parts[-1], tmp, type_)
-            total += edit.length
+            total += clip_segment(clips[name], notes, parts[-1], tmp, type_, drop=shorten.get(name, 0.0))
             for shot, particles in splits.get(name, []):
                 cfg = resolve(load_meta(edit.sim).get("render", {}))
                 parts.append(seg(f"{name}_split"))

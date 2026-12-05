@@ -7,7 +7,9 @@
 # moves to the replay, where it is easiest to read.
 #
 # Everything else is r9's and r7's: the balloon, the backyard and the buoyancy clips go in as they
-# are. From the repository root:
+# are, except that the compilation leaves the last five seconds of the balloon out (its own file and
+# its split screen keep them: there the point is that the water does come back to rest).
+# From the repository root:
 #
 #   export BLENDER=/path/to/blender-4.2/blender
 #   AUTHOR="Your Name" nohup bash experiments/r10.sh > renders/r10.log 2>&1 &
@@ -47,5 +49,6 @@ $PY scripts/compile_film.py --balloon renders/r9/balloon --backyard renders/r9/b
     --clip dam_obstacles="$OUT/dam_obstacles" \
     --clip dam_replay="$OUT/dam_replay" --extra-split dam_replay:replay="$OUT/dam_replay_particles" \
     --clip buoyancy=renders/r7/buoyancy \
+    --shorten balloon=5 \
     --author "$AUTHOR" --out "$OUT/film.mp4" 2>&1 | tee "$OUT/logs/film.log"
 echo "=== r10 done $(date): $OUT/{dam_obstacles,dam_replay}.mp4 and $OUT/film.mp4"
