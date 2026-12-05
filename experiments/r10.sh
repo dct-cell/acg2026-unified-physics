@@ -31,7 +31,7 @@ for f in renders/r9/balloon.mp4 renders/r9/balloon_particles renders/r9/backyard
     [ -e "$f" ] || { echo "$f is missing: run r9 (and r7) first"; exit 1; }
 done
 
-if [ -f "$SIM/frames/00716.npz" ]; then
+if [ -f "$SIM/frames/00712.npz" ]; then  # the last frame the shots export (the run writes no 719)
     echo "dam break: simulated before"
 else
     rm -rf "${SIM:?}"
