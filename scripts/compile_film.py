@@ -1,21 +1,9 @@
-"""The compilation (60-120 s): a title, the clips with what couples to what written in, shots
-as the simulation side by side with their render, a grid of runs of one scene, and credits.
+"""Join the final demo clips, annotated shots and two particle/render comparisons.
 
-    python scripts/compile_film.py --balloon renders/balloon_final --backyard renders/backyard_final \
-        --particles renders/balloon_particles --split balloon:impact --author "Your Name" \
-        --out renders/film.mp4
-    # more clips after those two, a split screen of one of them, and a 2x2 grid of four runs:
-        --clip dam_obstacles=renders/r7/dam_obstacles --extra-split dam_obstacles:collapse=renders/r7/dam_particles \
-        --grid viscosity=renders/r7/viscosity_water,renders/r7/viscosity_syrup,...
-
-The clips are what make_video.py --shots makes: <clip>.mp4, <clip>.edit.json and the
-frames of every shot in <clip>/<shot>/; FILM below has a card and notes for each by name. A split
-screen (shown after its clip) needs the same shot rendered as particles:
-    python scripts/make_video.py out/balloon --shots impact --look experiments/looks/particles.json \
-        --res 1920 1080 --samples 128 --gpus 8 --out renders/balloon_particles
-The grid's runs have one shot each, with the same frames (FILM's "panels" label them).
-FILM below holds the words (cards, notes, credits); --font takes a font with CJK glyphs for other
-languages (the default, DejaVu Sans, comes with matplotlib).
+See experiments/reproduce_final.sh for the full command. Each clip needs its
+<clip>.mp4, <clip>.edit.json and exported simulation. Split screens also need
+matching PNG frames in the render and particle directories for the selected shot.
+The optional --font argument selects a font for captions and credits.
 """
 
 import argparse
@@ -78,18 +66,6 @@ FILM = {
             "drops": ("RIGID ↔ FLUID", "Foam, a duck, pine, ice, plastic, brick, steel: nothing about floating is scripted."),
             "waterline": ("ARCHIMEDES", "The lighter a body, the higher it rides; the denser than water sink."),
         },
-    },
-    "trampoline": {
-        "card": ("Taut canvas", "three litres of water dropped onto a stretched sheet"),
-        "notes": {
-            "impact": ("FLUID ↔ CLOTH", "The ball bursts on the canvas; the sheet gives and springs back."),
-            "settle": ("FLUID → CLOTH", "The water runs off its edges; what the dip holds sloshes and settles."),
-        },
-    },
-    "viscosity": {
-        "card": ("Viscosity", "a duck of honey dropped into a glass tank"),
-        "notes": {"drop": ("VISCOSITY", "Honey, ν = 3×10⁻² m²/s: 30 000 times water's. It slumps for seconds.")},
-        "panels": ["Water", "Syrup  ·  ν = 3×10⁻³ m²/s", "Honey  ·  ν = 3×10⁻² m²/s", "Slime  ·  ν = 6×10⁻² m²/s"],
     },
     "split": ("SIMULATION", "RENDER  ·  Blender Cycles"),
     "credits": ["Simulation and rendering: {author}", "Taichi  ·  Blender Cycles  ·  NumPy and SciPy",
@@ -241,39 +217,6 @@ def split_segment(clip, particles, shot_name, cfg, n_particles, target, tmp, typ
             "-t", f"{seconds:.3f}", *ENCODE, target])
 
 
-def grid_segment(clips, labels, target, tmp, type_):
-    """Runs of one scene in a 2x2 grid over their one shot (the same frames in each), each labelled."""
-    edits = [Edit.read(Path(f"{c}.edit.json")) for c in clips]
-    shot = edits[0].shots[0]
-    for clip, edit in zip(clips, edits):
-        missing = [f for f in shot["frames"] if not (Path(clip) / shot["name"] / f"{f:05d}.png").exists()]
-        if missing or edit.shots[0]["frames"] != shot["frames"]:
-            raise SystemExit(f"{clip}/{shot['name']} does not have the frames of {clips[0]}/{shot['name']}")
-    half = (SIZE[0] // 2, SIZE[1] // 2)
-    face = type_.face(30, bold=True)
-    overlay = Image.new("RGBA", SIZE, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    for i, label in enumerate(labels):
-        x, y = (i % 2) * half[0] + 28, (i // 2) * half[1] + 24
-        w = draw.textlength(label, font=face)
-        draw.rounded_rectangle((x - 14, y - 8, x + w + 14, y + 44), radius=10, fill=(0, 0, 0, 120))
-        draw.text((x, y), label, font=face, fill=(255, 255, 255, 240))
-    draw.rectangle((half[0] - 1, 0, half[0] + 1, SIZE[1]), fill=(255, 255, 255, 255))
-    draw.rectangle((0, half[1] - 1, SIZE[0], half[1] + 1), fill=(255, 255, 255, 255))
-    seq = Path(tmp) / "grid"
-    seq.mkdir()
-    for k, f in enumerate(shot["frames"]):
-        img = Image.new("RGB", SIZE)
-        for i, clip in enumerate(clips):
-            panel = Image.open(Path(clip) / shot["name"] / f"{f:05d}.png").convert("RGB").resize(half, Image.LANCZOS)
-            img.paste(panel, ((i % 2) * half[0], (i // 2) * half[1]))
-        Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB").save(seq / f"{k:05d}.png")
-    seconds = len(shot["frames"]) / FPS
-    ffmpeg(["-framerate", FPS, "-i", seq / "%05d.png", "-vf", f"{fades(seconds)},format=yuv420p",
-            "-t", f"{seconds:.3f}", *ENCODE, target])
-    return seconds
-
-
 def concat(parts, target):
     with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
         fh.write("".join(f"file '{Path(p).resolve()}'\n" for p in parts))
@@ -299,7 +242,6 @@ def main():
     ap.add_argument("--clip", action="append", default=[], help="name=clip: one more clip, after the others")
     ap.add_argument("--extra-split", action="append", default=[],
                     help="name:shot=directory: one more split screen (the shot rendered as particles)")
-    ap.add_argument("--grid", default=None, help="name=clip,clip,clip,clip: four runs of one scene in a grid")
     ap.add_argument("--shorten", action="append", default=[],
                     help="name=seconds: cut that long off the end of a clip, here only (its own file "
                          "and its split screen keep it)")
@@ -360,12 +302,6 @@ def main():
                 parts.append(seg(f"{name}_split"))
                 split_segment(clips[name], particles, shot, cfg, particle_count(edit, shot), parts[-1], tmp, type_)
                 total += next(s["duration"] for s in edit.shots if s["name"] == shot)
-        if args.grid:
-            name, paths = args.grid.split("=", 1)
-            runs = [Path(p.removesuffix(".mp4")) for p in paths.split(",")]
-            title_card(name, backdrop(f"{runs[-1]}.mp4", 0.6 * Edit.read(Path(f"{runs[-1]}.edit.json")).length))
-            parts.append(seg(name))
-            total += grid_segment(runs, FILM[name]["panels"], parts[-1], tmp, type_)
         lines = [(line.format(author=args.author), 34 if k == 0 else 28, k == 0, 1.0 if k == 0 else 0.8)
                  for k, line in enumerate(FILM["credits"])]
         parts.append(seg("credits"))

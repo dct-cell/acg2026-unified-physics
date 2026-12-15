@@ -2,8 +2,7 @@
 
     python scripts/sim.py scenes/dam_break.py --frames 120 --out out/dam_break --snap 20
     python scripts/sim.py scenes/backyard.py --frames 0 --out out/backyard   # only refresh scene.json
-    python scripts/sim.py scenes/balloon.py --frames 640 --out out/balloon --export 96:200:1,200:640:2
-    python scripts/sim.py scenes/balloon.py --frames 640 --out out/balloon --export shots
+    python scripts/sim.py scenes/balloon.py --frames 1800 --out out/balloon --export shots
 
 Frames are written uncompressed on a background thread (acgsim/export.py); --export writes only
 the frames a video uses (large runs are limited by disk space, not by simulation time): a frame

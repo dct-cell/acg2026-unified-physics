@@ -28,3 +28,9 @@ assets/audio/
 .idea/
 logs/
 imgui.ini
+
+# Local copies of retired experiments. The archive index stays in Git.
+/experiments/archive/*
+!/experiments/archive/README.md
+/.claude/
+/.ruff_cache/

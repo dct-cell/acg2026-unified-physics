@@ -1,0 +1,10 @@
+frame 479 (t = 8.00 s): water level 0.2527 m
+body            density  expected  measured
+duck                250      0.25      0.20
+pine_block          500      0.50      0.47
+foam_ball           120      0.12      0.12
+ice_cube            917      0.92      1.00
+plank               450      0.45      0.40
+plastic_ball       1100     sinks      1.00
+brick              1900     sinks      1.00
+steel_cube         7800     sinks      1.00
