@@ -2,22 +2,75 @@
 
 **Advanced Computer Graphics 2026** · Topic 3, Physical Simulation · Individual project
 
-A canvas hammock sags under the weight of water. Pull the fabric and the water shifts. Cut a hole and it drains. The same particle solver also models a tearing balloon, a dam break and objects floating at different depths.
+Water makes a canvas hammock sag. Lift the fabric and the water shifts. Cut a hole and it drains. One GPU particle solver computes how water, cloth and rigid bodies move together in four scenes.
 
-[Scenes](#scenes) · [Run the interactive demo](#run-the-interactive-demo) · [Reproduce the film](#reproduce-the-film) · [Validation](#validation) · [Benchmarks](#benchmarks)
+**[Download the full film (1080p, 1 min 36 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/film.mp4)** · [All seven original videos](https://github.com/dct-cell/acg2026-unified-physics/releases/tag/v1.0) · [Run the interactive demo](#run-the-interactive-demo)
+
+https://github.com/user-attachments/assets/1a6f4dbb-c259-47ff-97e4-7ddeafb1823e
+
+The 39-second preview includes a split screen of the water jet. The left side shows simulation particles, and the right side shows the same frames in Blender Cycles.
+
+[Scenes](#scenes) · [How the solver works](#how-the-solver-works) · [Reproduce the film](#reproduce-the-film) · [Validation](#validation) · [Benchmarks](#benchmarks)
 
 ## Scenes
 
-The full film runs for **95.8 seconds**. Its split screens compare simulated particles with the corresponding Blender Cycles frames. The seven silent H.264 videos use 1920 × 1080 at 30 fps.
+[Water balloon](#water-balloon) · [Backyard](#backyard) · [Dam break](#dam-break) · [Buoyancy](#buoyancy) · [Particle view](#particle-view)
 
-| Scene | What to look for | Video |
-| --- | --- | --- |
-| [Water balloon](scenes/balloon.py) | The stretched membrane tears and recoils. The water briefly holds its shape, falls into the tub and produces a rebound jet. | `balloon.mp4` (30.0 s), `balloon_particles.mp4` (11.6 s) |
-| [Backyard](scenes/backyard.py) | A watering can pours about 17 litres onto a hammock. Three ducks float until one corner comes loose and the water spills onto the deck. | `backyard.mp4` (12.7 s) |
-| [Dam break](scenes/dam_obstacles.py) | A wave splits around a fixed pillar, topples wooden blocks and lifts two ducks. The replay shows 1.35 seconds of motion at quarter speed. | `dam_obstacles.mp4` (5.0 s), `dam_replay.mp4` (5.4 s) |
-| [Buoyancy](scenes/buoyancy.py) | Eight objects with densities from 120 to 7,800 kg/m³ enter a tank. A side view shows the waterline. | `buoyancy.mp4` (7.6 s) |
+### Water balloon
 
-The compilation, `film.mp4`, omits the last five seconds of the balloon clip. The standalone clip keeps the full ending. The original videos live outside Git. If you have the seven originals in `renders/final/`, verify them from the repository root with `(cd renders/final && shasum -a 256 -c ../../experiments/final.sha256)`.
+The stretched membrane recoils while the water briefly holds its shape. As the water falls into the tub, it opens a cavity. The cavity collapses and a narrow jet rises. This clip keeps the final five seconds of settling that the compilation omits.
+
+https://github.com/user-attachments/assets/d1626e53-a5d9-4c02-aa61-35001968b23c
+
+[Download 1080p (30.0 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/balloon.mp4) · [Scene code](scenes/balloon.py) · [Particle view](#particle-view)
+
+### Backyard
+
+A watering can pours about 17 litres onto a hammock. The water stretches the canvas and supports three rubber ducks. A scripted event releases one corner at 6.6 seconds of simulation time. The solver computes how the fabric tips and the flow carries the ducks onto the deck.
+
+https://github.com/user-attachments/assets/eb22d5be-b772-4389-b96f-4360f61390df
+
+[Download 1080p (12.7 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/backyard.mp4) · [Scene code](scenes/backyard.py) · [Try it live](#run-the-interactive-demo)
+
+### Dam break
+
+A wave splits around a fixed granite pillar, topples a stack of wooden blocks and lifts two ducks. Watch the blocks collide as the water rebounds from the wall.
+
+https://github.com/user-attachments/assets/951269e1-e7f5-4f59-bc5f-f7bb731a6e0e
+
+[Download 1080p (5.0 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/dam_obstacles.mp4) · [Scene code](scenes/dam_obstacles.py)
+
+#### Quarter-speed replay
+
+The simulation records 240 frames per second. Playing every second frame at 30 fps stretches 1.35 seconds of the wave into 5.4 seconds.
+
+https://github.com/user-attachments/assets/88e0151e-6306-49e5-8b23-f4405da1c9b8
+
+[Download replay in 1080p (5.4 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/dam_replay.mp4)
+
+### Buoyancy
+
+Eight objects with densities from 120 to 7,800 kg/m³ enter the tank. As the camera moves down to the waterline, compare the foam ball with the pine block and the ice cube.
+
+https://github.com/user-attachments/assets/8c516dc2-ce96-4071-9f95-4b0e6dda0cc4
+
+[Download 1080p (7.6 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/buoyancy.mp4) · [Scene code](scenes/buoyancy.py) · [Measured immersion](#validation)
+
+### Particle view
+
+The same balloon impact and rebound jet appear here as individual water particles, before surface reconstruction. The full film pairs this view with the shaded surface.
+
+https://github.com/user-attachments/assets/d7a6a318-c0c8-4e9a-ab80-447a491999e6
+
+[Download 1080p (11.6 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/balloon_particles.mp4) · [Surface reconstruction](render/reconstruct.py)
+
+#### Verify the original videos
+
+The inline players use smaller 720p copies. All seven [original files](https://github.com/dct-cell/acg2026-unified-physics/releases/tag/v1.0) are silent 1920 × 1080 H.264 videos at 30 fps. After downloading them to `renders/final/`, run this from the repository root.
+
+```bash
+(cd renders/final && shasum -a 256 -c ../../experiments/final.sha256)
+```
 
 ## Run the interactive demo
 
