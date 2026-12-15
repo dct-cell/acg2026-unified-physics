@@ -120,11 +120,21 @@ On a Mac, double-click `Play.command` after setup. Add `--english` for English c
 | Move objects | Left drag a duck, the fabric or a handful of water. Click a perched duck to drop it into the hammock. |
 | Make a splash | Point at the canvas and press **F** for a duck or **B** for a ball of water. |
 | Cut or release the cloth | Hold **P** and move the pointer to cut. Press **C** to free one corner or **U** for all four. |
-| Change view | Right drag to orbit and scroll to zoom. **A / D** orbit, **W / S** zoom and **0** restores the view. |
+| Change view | Click **Switch view** or use **1** for overhead, **2** for side, **3** for a close-up and **0** for the original framing. Drag the background, right-drag, Shift-drag or use the arrow keys to orbit. Scroll vertically or press **W / S** to zoom. |
 | Restart | **Space** pauses, **X** drains the water and refills the particle budget, **R** resets the scene and **Esc** exits. |
 | Change display | **V** switches between a depth-smoothed water surface and particles. **H** hides the controls. **Tab** switches languages when the Chinese font is available. |
 
 The film uses 1 mm particles, 72 substeps per frame and double precision for the backyard. Free play uses 6 mm particles, 16 substeps and single precision. Both use the same material parameters. One displayed simulation step advances 1/60 second, so motion slows down if the machine draws fewer than 60 frames per second. The can controls a moving emitter. Its water budget is finite and the surrounding garden props are decorative.
+
+#### Record the interaction replay
+
+```bash
+.venv/bin/python scripts/record_garden.py --english --out renders/interactive/replay.mp4
+```
+
+This runs a 31-second sequence of simulated mouse and keyboard inputs through the viewer. The solver computes the motion on each run. The recording includes a pointer, action cues and an input replay label. It captures only the OpenGL framebuffer and has no audio. It needs a graphical session, the free play dependencies and the backyard assets.
+
+Each unpaused step advances the simulation by 1/60 second. The encoder writes one frame per step at 30 fps, so the video shows half-speed motion. Omit `--english` for Chinese cues on a Mac with PingFang. Choose a fresh output name for each run.
 
 ## How the solver works
 

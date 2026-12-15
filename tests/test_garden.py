@@ -19,7 +19,16 @@ def test_camera():
             for point in (HandCan().grip, [-0.96, 0.14, 0.56], [0.04, 0.15, 0.39]):
                 o, d = cam.ray(cam.screen(point))
                 assert np.allclose(o + np.linalg.norm(o - point) * d, point)
-    print("Camera picking OK at twelve angles")
+    cam.reset()
+    cam.update((1280, 720))
+    default = cam.vp.copy()
+    for index in (1, 2, 3, 4):
+        cam.reset(index)
+        cam.update((1280, 720))
+        assert cam.preset == index % 4
+        assert np.array_equal(cam.vp, default) == (index == 4)
+        assert np.allclose(cam.screen(cam.target), (640, 360))
+    print("Picking OK at twelve angles and four presets, including exact restore")
 
 
 def test_can():

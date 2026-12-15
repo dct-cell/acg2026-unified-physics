@@ -32,7 +32,9 @@ class Play:
         self.render = GardenRenderer(ctx, game, size)
         self.hud = Hud(ctx, size)
         self.hud.en |= english
-        self.paused = self.cutting = self.orbiting = self.slicing = False
+        self.paused = self.cutting = self.slicing = False
+        self.orbit_button = None
+        self.camera_taps = set()
         self.pressed = set()
         self.origin = None
         self.sim_ms = 0.0
@@ -52,12 +54,20 @@ class Play:
             game.reset()
             self.cam.reset()
             self.cam.update(self.hud.size)
-            self.paused = self.cutting = self.slicing = self.orbiting = False
+            self.paused = self.cutting = self.slicing = False
+            self.orbit_button = None
+            self.camera_taps.clear()
             self.pressed.clear()
             self.idle = True
             self.sim_ms = 0.0
-        elif key in ("home", "0"):
-            self.cam.reset()
+        elif key in ("home", "0", "1", "2", "3", "view"):
+            self.camera_taps.clear()
+            preset = self.cam.preset + 1 if key == "view" else 0 if key == "home" else int(key)
+            self.cam.reset(preset)
+            self.cam.update(self.hud.size)
+        elif key in ("a", "d", "w", "s", "left", "right", "up", "down"):
+            # A key press and release can arrive in the same render interval.
+            self.camera_taps.add(key)
         elif key == "tab" and self.hud.face:
             self.hud.en = not self.hud.en
         elif key == "h":
@@ -91,7 +101,9 @@ class Play:
         if e.type in (pg.WINDOWFOCUSLOST, pg.WINDOWMINIMIZED):
             self.focused = False
             self.pressed.clear()
-            self.orbiting = self.slicing = False
+            self.orbit_button = None
+            self.camera_taps.clear()
+            self.slicing = False
             game.release()
             game.can.latched = False
         elif e.type in (pg.WINDOWFOCUSGAINED, pg.WINDOWRESTORED):
@@ -100,36 +112,51 @@ class Play:
             key = pg.key.name(e.key)
             if key not in self.pressed:
                 self.pressed.add(key)
-                self.action(key, pg.mouse.get_pos())
+                self.action(key, e.pos if hasattr(e, "pos") else pg.mouse.get_pos())
         elif e.type == pg.KEYUP:
             key = pg.key.name(e.key)
             self.pressed.discard(key)
             if key == "p":
                 game.cut_at = None
         elif e.type == pg.MOUSEWHEEL:
-            self.cam.distance *= np.exp(-0.085 * np.clip(e.y, -4, 4))
-        elif e.type == pg.MOUSEMOTION and self.orbiting:
-            self.cam.yaw -= 0.006 * e.rel[0]
-            self.cam.pitch += 0.005 * e.rel[1]
+            # Some trackpads emit sub-unit deltas with integer x/y fields of zero.
+            dx = getattr(e, "precise_x", None) or getattr(e, "x", 0)
+            dy = getattr(e, "precise_y", None) or getattr(e, "y", 0)
+            if abs(dx) > abs(dy):
+                self.cam.yaw -= 0.06 * np.clip(dx, -4, 4)
+            else:
+                self.cam.distance *= np.exp(-0.085 * np.clip(dy, -4, 4))
+        elif e.type == pg.MOUSEMOTION and self.orbit_button is not None:
+            gain = 840 / self.hud.size[1]
+            self.cam.yaw -= 0.006 * e.rel[0] * gain
+            self.cam.pitch += 0.005 * e.rel[1] * gain
         elif e.type == pg.MOUSEBUTTONDOWN:
             self.focused = True
-            if e.button == 3:
-                self.orbiting = True
-            if e.button == 1:
+            if self.orbit_button is not None or game.drag or self.slicing:
+                return True
+            if e.button == pg.BUTTON_RIGHT:
+                self.orbit_button = e.button
+            if e.button == pg.BUTTON_LEFT:
                 hot = self.hud.hit(e.pos)
                 if hot:
                     self.action(hot, e.pos, button=True)
+                elif pg.key.get_mods() & pg.KMOD_SHIFT or self.pressed.intersection(
+                    ("left shift", "right shift")
+                ):
+                    self.orbit_button = e.button
                 elif self.cutting or "p" in self.pressed:
                     self.idle = False
                     self.slicing = True
                     game.cut(self.cam.ray(e.pos))
-                elif not self.paused:
+                else:
                     self.origin = np.array(e.pos)
-                    if game.grab(self.cam.ray(e.pos), self.cam.view[2, :3].copy()):
+                    if not self.paused and game.grab(self.cam.ray(e.pos), self.cam.view[2, :3].copy()):
                         self.idle = False
+                    else:
+                        self.orbit_button = e.button
         elif e.type == pg.MOUSEBUTTONUP:
-            if e.button == 3:
-                self.orbiting = False
+            if e.button == self.orbit_button:
+                self.orbit_button = None
             if e.button == 1:
                 self.slicing = False
                 game.cut_at = None
@@ -146,14 +173,16 @@ class Play:
 
     def frame(self, pos, dt, fps):
         game, cam = self.game, self.cam
-        keys = self.pressed
-        cam.yaw += dt * (("d" in keys) - ("a" in keys)) * 1.4
+        keys = self.pressed | self.camera_taps
+        self.camera_taps.clear()
+        cam.yaw += dt * (("d" in keys or "right" in keys) - ("a" in keys or "left" in keys)) * 1.4
+        cam.pitch += dt * (("up" in keys) - ("down" in keys)) * 1.1
         cam.distance *= np.exp(dt * (("s" in keys) - ("w" in keys)))
         cam.update(self.hud.size)
         ray = cam.ray(pos)
         if game.drag:
             game.move(ray)
-        if (self.slicing or "p" in keys) and not self.hud.hit(pos):
+        if (self.slicing or "p" in keys) and not self.orbit_button and not self.hud.hit(pos):
             game.cut(ray)
         height = ("e" in keys) - ("q" in keys)
         if height:

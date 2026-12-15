@@ -119,6 +119,7 @@ class Scenery:
         for i in range(24):
             a = 2.0 * np.pi * i / 24
             x, y = 3.1 * np.cos(a), 3.1 * np.sin(a)
+            first = len(self.parts)
             for dx, dy, s in [(0.0, 0.0, 1.0), (0.36, 0.2, 0.85)]:
                 h = self.rng.uniform(0.18, 0.72)
                 self.ball(
@@ -132,6 +133,10 @@ class Scenery:
                     (x, y, 1.78), [0.91, 0.89, 1.11], self.rng.choice(["3b9360", "498365", "6ba456"]), 2
                 )
                 self.ball((x - 0.39, y + 0.14, 1.48), [0.68, 0.52, 0.69], "89bb57")
+            # Untextured trees carry a common group centre in the UV lanes.
+            # Hide the whole cluster when it would stand between the camera and the garden.
+            for part in self.parts[first:]:
+                part[:, 9:11] = x, y
         return self.data()
 
     def data(self):

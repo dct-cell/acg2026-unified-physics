@@ -37,10 +37,11 @@ HINTS = {
         "Out of water. Press X to drain and refill, or R to reset.",
     ),
     "pour": ("正在浇水，可以拖动水壶改变落点", "Pouring. Drag the can to steer the stream."),
+    "view": ("1 俯视    2 侧视    3 特写    0 初始视角", "1 Overhead    2 Side    3 Close-up    0 Original"),
     "pause": ("已暂停，按空格继续", "Paused. Press Space to resume."),
     "default": (
-        "拖动水壶，按住 O 浇水   /   右键旋转，滚轮缩放",
-        "Drag the can and hold O to pour. Right drag to orbit, scroll to zoom.",
+        "按住 O 浇水   /   拖空白处旋转，滚轮缩放",
+        "Hold O to pour. Drag the background to orbit, scroll to zoom.",
     ),
     "release": ("按 R 恢复吊床，换一种玩法", "Press R to pin the hammock again."),
 }
@@ -65,6 +66,7 @@ class Hud:
         self.en = self.face is None
         self.visible = True
         self.key = None
+        self.replay = None  # optional (caption, highlighted shortcut, show above) for replay
         self.stats = (0.0, 0.0)
         self.step = 0
         self.program = ctx.program(
@@ -86,7 +88,7 @@ class Hud:
         self.quad = ctx.vertex_array(self.program, [])
         self.image = ctx.texture(size, 4)
         width, height = size
-        self.scale = min(width / 1250, height / 760, 1.18)
+        self.scale = min(width / 1250, height / 760, 1.55)
         self.boxes = {}
         total = sum(119 if k == "space" else 99 for k, _, _ in BUTTONS)
         x = (width / self.scale - total) * 0.5
@@ -94,6 +96,10 @@ class Hud:
             w = 119 if k == "space" else 99
             self.boxes[k] = self.rect(x, height / self.scale - 70, w - 4, 44)
             x += w
+        right, bottom = width / self.scale - 22, height / self.scale - 18
+        self.boxes["view"] = self.rect(right - 125, bottom - 34, 125, 34)
+        self.boxes["v"] = self.rect(right - 125, bottom - 61, 68, 24)
+        self.boxes["0"] = self.rect(right - 57, bottom - 61, 57, 24)
 
     def font(self, size, heavy, chinese):
         px = round(size * self.scale)
@@ -135,11 +141,15 @@ class Hud:
             hint = "empty"
         if paused:
             hint = "pause"
+        if hot in ("view", "0"):
+            hint = "view"
         self.step += 1
         if self.step % 14 == 1:
             self.stats = round(fps), round(ms)
-        live = self.stats
+        live = self.stats if self.replay is None else None
+        line, active_key, above = self.replay or (HINTS[hint][int(self.en)], None, False)
         key = (
+            self.replay,
             self.en,
             hint,
             hot,
@@ -176,7 +186,11 @@ class Hud:
             )
             pg.draw.circle(layer, INK, (x0 - round(4 * s), y0 + round(4 * s)), round(s * 2))
             text(78, 41, "Water Garden", 19, WHITE, True)
-            text(79, 64, f"{live[0]} FPS    {game.world.n / 1000:.1f}k    {live[1]} ms", 12, AQUA)
+            if live is None:
+                status = "INPUT REPLAY" if self.en else "操作回放"
+                text(79, 64, f"{status}    {game.world.n / 1000:.1f}k", 12, AQUA, True)
+            else:
+                text(79, 64, f"{live[0]} FPS    {game.world.n / 1000:.1f}k    {live[1]} ms", 12, AQUA)
             x = w / s - 245
             panel(self.rect(x, 20, 223, 62), (10, 45, 46, 224))
             text(x + 16, 40, "Water" if self.en else "剩余水量", 13, WHITE, True)
@@ -190,7 +204,12 @@ class Hud:
             panel(bar, (11, 44, 44, 237), 19)
             for k, cn, en in BUTTONS:
                 b = self.boxes[k]
-                on = (k == "o" and pouring) or (k == "p" and cut_mode) or (k == "space" and paused)
+                on = (
+                    k == active_key
+                    or (k == "o" and pouring)
+                    or (k == "p" and cut_mode)
+                    or (k == "space" and paused)
+                )
                 panel(b, AQUA if on else "#38756f" if hot == k else "#235755" if k == "o" else "#143f40", 11)
                 cap = b.copy()
                 cap.width = round((45 if k == "space" else 24) * s)
@@ -207,11 +226,13 @@ class Hud:
                 self.label(
                     layer, ((cap.right + b.right) / 2, b.centery), title, 13.5, INK if on else WHITE, True
                 )
-            line = HINTS[hint][int(self.en)]
-            hint_width = self.font(14, False, not line.isascii()).get_rect(line).width / s + 46
-            b = self.rect((w / s - hint_width) * 0.5, h / s - 122, hint_width, 34)
-            panel(b, (9, 42, 43, 202), 17)
-            self.label(layer, b.center, line, 14, WHITE)
+            emphasis = self.replay is not None
+            size = 17 if emphasis else 14
+            hint_width = self.font(size, emphasis, not line.isascii()).get_rect(line).width / s + 46
+            y = (30 if above else h / s - 129) if emphasis else h / s - 122
+            b = self.rect((w / s - hint_width) * 0.5, y, hint_width, 41 if emphasis else 34)
+            panel(b, (9, 42, 43, 221), 17)
+            self.label(layer, b.center, line, size, WHITE, emphasis)
             text(24, h / s - 46, "H  Hide" if self.en else "H  隐藏", 13, WHITE, True)
             text(
                 24,
@@ -222,8 +243,20 @@ class Hud:
                 True,
             )
             mode = ("Surface" if self.en else "水面") if raw else ("Particles" if self.en else "粒子")
-            text(w / s - 23, h / s - 46, "V  " + mode, 13, WHITE, True, "midright")
-            text(w / s - 23, h / s - 25, "0  View" if self.en else "0  视角", 12, WHITE, True, "midright")
+            for key_code, label in (("v", "V  " + mode), ("0", "0  Reset" if self.en else "0  还原")):
+                self.label(
+                    layer, self.boxes[key_code].center, label, 12, AQUA if hot == key_code else WHITE, True
+                )
+            view = self.boxes["view"]
+            panel(view, AQUA if hot == "view" else (11, 55, 54, 235), 12)
+            self.label(
+                layer,
+                view.center,
+                "Switch view" if self.en else "切换视角",
+                14,
+                INK if hot == "view" else WHITE,
+                True,
+            )
             self.image.write(pg.image.tobytes(layer, "RGBA"))
         self.ctx.enable(gl.BLEND)
         self.ctx.blend_func = gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA

@@ -29,12 +29,21 @@ def look_at(eye, target):
 
 
 class Camera:
+    # Original composition, overhead, low three-quarter view, pool close-up.
+    VIEWS = (
+        (0.26, 0.65, 2.97, 0.705),
+        (0.02, 1.32, 2.66, 0.63),
+        (-0.48, 0.39, 2.96, 0.65),
+        (0.18, 0.93, 1.69, 0.49),
+    )
+
     def __init__(self):
         self.reset()
 
-    def reset(self):
-        self.yaw, self.pitch, self.distance = 0.26, 0.65, 2.97
-        self.target = np.array([-0.03, 0.015, 0.705])
+    def reset(self, preset=0):
+        self.preset = preset % len(self.VIEWS)
+        self.yaw, self.pitch, self.distance, height = self.VIEWS[self.preset]
+        self.target = np.array([-0.03, 0.015, height])
         self.fov = 38.0
 
     def update(self, size):
