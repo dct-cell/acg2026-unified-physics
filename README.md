@@ -103,6 +103,29 @@ The [live viewer](scripts/live.py) uses the same solver at a coarser resolution.
 
 For a quick headless check without downloaded assets, run `.venv/bin/python scripts/sim.py scenes/dam_break.py --frames 10 --arch cpu` after installing dependencies.
 
+### Water Garden free play
+
+Move the can, pour wherever you like and drop ducks from the three stands. This optional viewer keeps the original Taichi solver and draws the scene in real time with OpenGL 3.3 or later. It requires the backyard assets from the setup above.
+
+```bash
+uv sync --frozen --extra play --python 3.12
+.venv/bin/python scripts/play.py
+```
+
+On a Mac, double-click `Play.command` after setup. Add `--english` for English controls or `--original-scale` to use the film's 11 cm ducks. Free play defaults to 15.5 cm ducks for easier picking.
+
+| Action | Control |
+| --- | --- |
+| Pour | Click the can to toggle pouring, or hold **O**. Drag it sideways and use **Q / E** to lower or raise it. |
+| Move objects | Left drag a duck, the fabric or a handful of water. Click a perched duck to drop it into the hammock. |
+| Make a splash | Point at the canvas and press **F** for a duck or **B** for a ball of water. |
+| Cut or release the cloth | Hold **P** and move the pointer to cut. Press **C** to free one corner or **U** for all four. |
+| Change view | Right drag to orbit and scroll to zoom. **A / D** orbit, **W / S** zoom and **0** restores the view. |
+| Restart | **Space** pauses, **X** drains the water and refills the particle budget, **R** resets the scene and **Esc** exits. |
+| Change display | **V** switches between a depth-smoothed water surface and particles. **H** hides the controls. **Tab** switches languages when the Chinese font is available. |
+
+The film uses 1 mm particles, 72 substeps per frame and double precision for the backyard. Free play uses 6 mm particles, 16 substeps and single precision. Both use the same material parameters. One displayed simulation step advances 1/60 second, so motion slows down if the machine draws fewer than 60 frames per second. The can controls a moving emitter. Its water budget is finite and the surrounding garden props are decorative.
+
 ## How the solver works
 
 [Each substep](acgsim/world.py) predicts positions, builds a neighbourhood grid, iterates material and contact constraints, then updates velocities. Scene scripts schedule inputs such as object releases and pouring. The solver determines the response.
