@@ -1,12 +1,14 @@
 """Download the CC0 assets used by the renders from Poly Haven (polyhaven.com, all CC0).
 
     python scripts/fetch_assets.py           download what is missing
+    python scripts/fetch_assets.py --play    only Water Garden models and diffuse maps
     python scripts/fetch_assets.py --check   only list what is missing (no network; exit 1 if any)
 
 Files land in assets/{hdri,textures,models}/ (git-ignored; re-run to restore them). The dart is made
 by scripts/make_dart.py.
 """
 
+import argparse
 import json
 import sys
 import time
@@ -28,6 +30,10 @@ MODELS = {"rubber_duck_toy": "1k", "wooden_crate_01": "1k", "watering_can_metal_
           "planter_box_02": "1k", "potted_plant_01": "1k", "potted_plant_02": "1k", "shrub_01": "1k",
           "outdoor_table_chair_set_01": "1k"}
 
+# The interactive viewer draws the rest of the garden procedurally.
+PLAY_MODELS = ("rubber_duck_toy", "watering_can_metal_01")
+PLAY_TEXTURES = ("wood_floor_deck", "rough_linen")
+
 
 def get_json(url):
     req = urllib.request.Request(url, headers={"User-Agent": "acgsim-asset-fetcher"})
@@ -36,7 +42,7 @@ def get_json(url):
 
 
 def download(url, dst: Path):
-    if dst.exists() and dst.stat().st_size > 0:
+    if present(dst):
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "acgsim-asset-fetcher"})
@@ -52,51 +58,76 @@ def download(url, dst: Path):
     print(f"  fetched {dst.relative_to(ROOT)} ({dst.stat().st_size / 1e6:.1f} MB)")
 
 
-def missing():
-    """Asset files the scenes need that are not on disk (glTF models with every buffer and image)."""
-    out = [f"hdri {n}" for n, res in HDRIS.items() if not (ROOT / "assets/hdri" / f"{n}_{res}.hdr").exists()]
-    out += [f"texture {n}" for n in TEXTURES if not list((ROOT / "assets/textures" / n).glob("diffuse.*"))]
-    for name in MODELS:
+def present(path):
+    return path.is_file() and path.stat().st_size > 0
+
+
+def missing(play=False):
+    """Check local files only, including buffers and textures referenced by each glTF."""
+    out = []
+    if not play:
+        out += [f"hdri {n}" for n, res in HDRIS.items() if not present(ROOT / "assets/hdri" / f"{n}_{res}.hdr")]
+    for name in PLAY_TEXTURES if play else TEXTURES:
+        folder = ROOT / "assets/textures" / name
+        available = present(folder / "diffuse.jpg") if play else any(map(present, folder.glob("diffuse.*")))
+        if not available:
+            out.append(f"texture {name}")
+    for name in PLAY_MODELS if play else MODELS:
         gltf = ROOT / "assets/models" / name / f"{name}.gltf"
-        if not gltf.exists():
+        if not present(gltf):
             out.append(f"model {name}")
             continue
         g = json.loads(gltf.read_text())
         uris = [b["uri"] for b in g.get("buffers", []) if "uri" in b] + [i["uri"] for i in g.get("images", []) if "uri" in i]
-        out += [f"model {name}: {u}" for u in uris if not (gltf.parent / u).exists()]
-    if not (ROOT / "assets/models/dart/dart.glb").exists():
+        out += [f"model {name}: {u}" for u in uris if not present(gltf.parent / u)]
+    if not play and not present(ROOT / "assets/models/dart/dart.glb"):
         out.append("model dart (python scripts/make_dart.py)")
     return out
 
 
 def main():
-    if "--check" in sys.argv[1:]:
-        gone = missing()
-        for item in gone:
-            print(f"missing: {item}")
-        if gone:
-            print("download them with: python scripts/fetch_assets.py")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--play", action="store_true", help="only the assets for Water Garden free play")
+    ap.add_argument("--check", action="store_true", help="list missing assets without network access")
+    args = ap.parse_args()
+    if args.check or args.play:
+        gone = missing(args.play)
+        if not gone:
+            print("Water Garden assets ready" if args.play else "all assets are there")
+            return 0
+        if args.check:
+            for item in gone:
+                print(f"missing: {item}")
+            print("Run python scripts/fetch_assets.py" + (" --play" if args.play else ""))
             return 1
-        print("all assets are there")
-        return 0
-    for name, res in HDRIS.items():
-        info = get_json(API + name)["hdri"][res]["hdr"]
-        download(info["url"], ROOT / "assets/hdri" / f"{name}_{res}.hdr")
-    for name, res in TEXTURES.items():
+    if not args.play:
+        for name, res in HDRIS.items():
+            info = get_json(API + name)["hdri"][res]["hdr"]
+            download(info["url"], ROOT / "assets/hdri" / f"{name}_{res}.hdr")
+    for name in PLAY_TEXTURES if args.play else TEXTURES:
+        res = TEXTURES[name]
+        if args.play and present(ROOT / "assets/textures" / name / "diffuse.jpg"):
+            continue
         files = get_json(API + name)
         for key, map_name in TEXTURE_MAPS.items():
-            if map_name not in files:
+            if map_name not in files or (args.play and key != "diffuse"):
                 continue
             fmt = "jpg" if "jpg" in files[map_name][res] else "png"
             info = files[map_name][res][fmt]
             download(info["url"], ROOT / "assets/textures" / name / f"{key}.{fmt}")
-    for name, res in MODELS.items():
+    for name in PLAY_MODELS if args.play else MODELS:
+        res = MODELS[name]
         info = get_json(API + name)["gltf"][res]["gltf"]
         base = ROOT / "assets/models" / name
         download(info["url"], base / f"{name}.gltf")
         for rel, inc in info.get("include", {}).items():
             download(inc["url"], base / rel)
-    (ROOT / "assets/CREDITS.md").write_text(credits())
+    if args.play:
+        gone = missing(play=True)
+        if gone:
+            raise SystemExit("Missing after download: " + ", ".join(gone))
+    else:
+        (ROOT / "assets/CREDITS.md").write_text(credits())
     print("done")
 
 

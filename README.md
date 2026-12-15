@@ -4,7 +4,7 @@
 
 Water makes a canvas hammock sag. Lift the fabric and the water shifts. Cut a hole and it drains. One GPU particle solver computes how water, cloth and rigid bodies move together in four scenes.
 
-**[Download the full film (1080p, 1 min 36 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/film.mp4)** · [All seven original videos](https://github.com/dct-cell/acg2026-unified-physics/releases/tag/v1.0) · [Run the interactive demo](#run-the-interactive-demo)
+**[Download the full film (1080p, 1 min 36 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/film.mp4)** · [Watch Water Garden](#water-garden-interactive-demo) · [Play it locally](#run-the-interactive-demo)
 
 https://github.com/user-attachments/assets/1a6f4dbb-c259-47ff-97e4-7ddeafb1823e
 
@@ -12,7 +12,19 @@ The 39-second preview includes a split screen of the water jet. The left side sh
 
 [Scenes](#scenes) · [How the solver works](#how-the-solver-works) · [Reproduce the film](#reproduce-the-film) · [Validation](#validation) · [Benchmarks](#benchmarks)
 
+## Water Garden interactive demo
+
+Drag the watering can across the hammock, drop in the ducks and try a splash. At **00:19**, a cut in the fabric changes where the next ball of water lands.
+
+https://github.com/user-attachments/assets/e7c05221-7169-44fd-a74d-8354952bcc4d
+
+[Download the English demo (1080p, 31 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.1/water-garden-en.mp4) · [Controls and setup](#run-the-interactive-demo) · [Viewer code](scripts/play.py) · [Replay code](scripts/record_garden.py)
+
+The clip replays mouse and keyboard inputs through the live viewer at half speed. The solver computes the motion on each run. In free play you choose where to pour, grab or cut.
+
 ## Scenes
+
+[Full film and six original clips in 1080p](https://github.com/dct-cell/acg2026-unified-physics/releases/tag/v1.0)
 
 [Water balloon](#water-balloon) · [Backyard](#backyard) · [Dam break](#dam-break) · [Buoyancy](#buoyancy) · [Particle view](#particle-view)
 
@@ -64,9 +76,9 @@ https://github.com/user-attachments/assets/d7a6a318-c0c8-4e9a-ab80-447a491999e6
 
 [Download 1080p (11.6 s)](https://github.com/dct-cell/acg2026-unified-physics/releases/download/v1.0/balloon_particles.mp4) · [Surface reconstruction](render/reconstruct.py)
 
-#### Verify the original videos
+#### Verify the original film and scene clips
 
-The inline players use smaller 720p copies. All seven [original files](https://github.com/dct-cell/acg2026-unified-physics/releases/tag/v1.0) are silent 1920 × 1080 H.264 videos at 30 fps. After downloading them to `renders/final/`, run this from the repository root.
+The inline players use 720p previews. The seven [v1.0 film files](https://github.com/dct-cell/acg2026-unified-physics/releases/tag/v1.0) are silent 1920 × 1080 H.264 videos at 30 fps. After downloading them to `renders/final/`, run this from the repository root.
 
 ```bash
 (cd renders/final && shasum -a 256 -c ../../experiments/final.sha256)
@@ -74,45 +86,19 @@ The inline players use smaller 720p copies. All seven [original files](https://g
 
 ## Run the interactive demo
 
-Use Python 3.12 and [uv](https://docs.astral.sh/uv/) on macOS or Linux. Run these commands from the repository root. The first command installs the locked dependencies. The next two prepare the assets.
-
-```bash
-uv sync --frozen --python 3.12
-.venv/bin/python scripts/fetch_assets.py
-.venv/bin/python scripts/make_dart.py
-.venv/bin/python scripts/fetch_assets.py --check
-```
-
-Start the backyard with the automatic corner release disabled. Give Taichi time to compile its kernels on the first launch.
-
-```bash
-.venv/bin/python scripts/live.py scenes/backyard.py --set radius=0.006 release=false
-```
-
-Wait until the ducks land. Drag the fabric, point at the bottom of the hammock and press **P** to cut a hole. Press **U** to release all pins or **R** to reset. Omit `release=false` to replay the scripted corner release at 6.6 seconds.
-
-| Input | Action |
-| --- | --- |
-| Left drag | Pull cloth, a rigid body or a handful of water |
-| Right drag, W / S | Orbit, zoom in or out |
-| P / U | Cut the cloth under the cursor, release all pins |
-| F / O | Throw a rigid body, toggle an emitter where available |
-| Space / R / Esc | Pause or resume, reset, quit |
-
-The [live viewer](scripts/live.py) uses the same solver at a coarser resolution. [Taichi GGUI](viewer/view.py) draws water particles and solid meshes directly. There is no Blender dependency for the live window.
-
-For a quick headless check without downloaded assets, run `.venv/bin/python scripts/sim.py scenes/dam_break.py --frames 10 --arch cpu` after installing dependencies.
-
 ### Water Garden free play
 
-Move the can, pour wherever you like and drop ducks from the three stands. This optional viewer keeps the original Taichi solver and draws the scene in real time with OpenGL 3.3 or later. It requires the backyard assets from the setup above.
+Use Python 3.12 and [uv](https://docs.astral.sh/uv/) on macOS or Linux with a graphical session. [Water Garden](scripts/play.py) uses the Taichi solver and a [real-time OpenGL viewer](viewer/garden_draw.py). It needs OpenGL 3.3 or later and runs without Blender.
+
+From the repository root, install the optional viewer dependencies and fetch just the garden models and textures.
 
 ```bash
 uv sync --frozen --extra play --python 3.12
-.venv/bin/python scripts/play.py
+.venv/bin/python scripts/fetch_assets.py --play
+.venv/bin/python scripts/play.py --english
 ```
 
-On a Mac, double-click `Play.command` after setup. Add `--english` for English controls or `--original-scale` to use the film's 11 cm ducks. Free play defaults to 15.5 cm ducks for easier picking.
+On a Mac, you can also double-click [Play.command](Play.command) after installing uv. Allow time for Taichi to compile its kernels on the first launch. The viewer uses 15.5 cm ducks for easier picking. Add `--original-scale` to use the film's 11 cm ducks.
 
 | Action | Control |
 | --- | --- |
@@ -124,7 +110,7 @@ On a Mac, double-click `Play.command` after setup. Add `--english` for English c
 | Restart | **Space** pauses, **X** drains the water and refills the particle budget, **R** resets the scene and **Esc** exits. |
 | Change display | **V** switches between a depth-smoothed water surface and particles. **H** hides the controls. **Tab** switches languages when the Chinese font is available. |
 
-The film uses 1 mm particles, 72 substeps per frame and double precision for the backyard. Free play uses 6 mm particles, 16 substeps and single precision. Both use the same material parameters. One displayed simulation step advances 1/60 second, so motion slows down if the machine draws fewer than 60 frames per second. The can controls a moving emitter. Its water budget is finite and the surrounding garden props are decorative.
+The [backyard scene](scenes/backyard.py) in the film uses 1 mm particles, 72 substeps per frame and double precision. Free play uses 6 mm particles, 16 substeps and single precision. Both use the same material parameters. One displayed simulation step advances 1/60 second, so motion slows down if the machine draws fewer than 60 frames per second. The [manual controls](viewer/garden.py) move the emitter with the can. Its water budget is finite and the surrounding garden props are decorative.
 
 #### Record the interaction replay
 
@@ -132,9 +118,19 @@ The film uses 1 mm particles, 72 substeps per frame and double precision for the
 .venv/bin/python scripts/record_garden.py --english --out renders/interactive/replay.mp4
 ```
 
-This runs a 31-second sequence of simulated mouse and keyboard inputs through the viewer. The solver computes the motion on each run. The recording includes a pointer, action cues and an input replay label. It captures only the OpenGL framebuffer and has no audio. It needs a graphical session, the free play dependencies and the backyard assets.
+The [recorder](scripts/record_garden.py) plays a 31-second sequence of mouse and keyboard inputs through the viewer. The solver computes the motion on each run. The recording includes a pointer, action cues and an input replay label. It captures only the OpenGL framebuffer and has no audio. It needs a graphical session, the free play dependencies and the backyard assets.
 
 Each unpaused step advances the simulation by 1/60 second. The encoder writes one frame per step at 30 fps, so the video shows half-speed motion. Omit `--english` for Chinese cues on a Mac with PingFang. Choose a fresh output name for each run.
+
+### Basic particle viewer
+
+The [Taichi GGUI viewer](scripts/live.py) shows particles and meshes directly. It works with the same backyard assets. In this mode, the can pours and the ducks drop on a schedule. The following command keeps all four corners pinned until you release them.
+
+```bash
+.venv/bin/python scripts/live.py scenes/backyard.py --set radius=0.006 release=false
+```
+
+Drag with the left mouse button, orbit with the right and zoom with **W / S**. Press **P** to cut, **U** to release the cloth, **F** to throw a rigid body or **O** to toggle the emitter. **Space** pauses, **R** resets and **Esc** exits. Omit `release=false` for the scripted corner release at 6.6 seconds.
 
 ## How the solver works
 
@@ -150,6 +146,15 @@ Each unpaused step advances the simulation by 1/60 second. The encoder writes on
 | [Rendering](render/blender/render.py) | [Anisotropic surface reconstruction](render/reconstruct.py), marching cubes, [wet maps](render/wetmaps.py) and Cycles shading. The optional whitewater pass is off in the final film. |
 
 ## Reproduce the film
+
+For all four scenes, prepare the complete set of models, textures and environment maps. Skip this step if you only want Water Garden. If you already installed the play dependencies, `--inexact` keeps them in place.
+
+```bash
+uv sync --frozen --python 3.12 --inexact
+.venv/bin/python scripts/fetch_assets.py
+.venv/bin/python scripts/make_dart.py
+.venv/bin/python scripts/fetch_assets.py --check
+```
 
 [The script](experiments/reproduce_final.sh) combines the final settings from [rounds 7, 9 and 10](experiments/archive/README.md). Preview every command without starting a simulation or renderer.
 
@@ -175,13 +180,16 @@ The script keeps simulation data, frames and edit metadata under `out/final-demo
 
 ## Validation
 
-Check the shot lists and command plan locally without a GPU or Blender.
+Check the camera controls, pouring, shot lists and command plan locally without a GPU or Blender.
 
 ```bash
+.venv/bin/python tests/test_garden.py
 .venv/bin/python tests/test_reproduce_final.py
 .venv/bin/python tests/test_settings.py
 .venv/bin/python tests/test_camera_track.py
 ```
+
+For a short headless run without any downloaded assets, use `.venv/bin/python scripts/sim.py scenes/dam_break.py --frames 10 --arch cpu`.
 
 For a contact comparison, run [the pinned-sheet test](tests/check_shell_contact.py) first with `--particles-only` and then without it. After 90 frames it reports the fraction of water particles more than 1 cm below the sheet's lowest point. The [coupling test](tests/test_coupling.py) checks the net mass-weighted correction in a fluid–rigid density projection.
 
@@ -204,4 +212,4 @@ See the [scaling plots](bench/figs/). To measure a new build, use a fresh tag, f
 
 The simulation implements Position Based Fluids (Macklin and Müller, 2013), XPBD (Macklin et al., 2016), shape matching (Müller et al., 2005) and boundary sampling (Akinci et al., 2012). Surface reconstruction follows Yu and Turk (2013).
 
-Taichi provides CPU and GPU kernels. The pipeline also uses NumPy, SciPy, scikit-image, trimesh, Blender Cycles and FFmpeg. See [asset credits](assets/CREDITS.md) for the Poly Haven models, textures and environment maps.
+Taichi provides CPU and GPU kernels. The interactive viewer uses pygame-ce and ModernGL. The pipeline also uses NumPy, SciPy, scikit-image, trimesh, Blender Cycles and FFmpeg. See [asset credits](assets/CREDITS.md) for the Poly Haven models, textures and environment maps.
