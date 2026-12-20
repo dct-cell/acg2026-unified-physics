@@ -1,5 +1,5 @@
 """Shared render looks (the Blender settings stored in Scene.render); scenes copy one and tweak it:
-the garden (backyard, balloon, sheets), the studio (dam break, buoyancy) and the morning floor (the
+the garden (backyard, balloon, sheets, wave), the studio (dam break, buoyancy) and the morning floor (the
 toy scenes: knockdown, drape).
 
 Every key is documented in render/blender/acgblend/settings.py (DEFAULTS); the renderer rejects
