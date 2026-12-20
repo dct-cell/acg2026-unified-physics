@@ -119,6 +119,28 @@ def test_shots():
     print("shots ok")
 
 
+def test_cloth_looks():
+    """Each cloth of a scene may differ from the "cloth" settings; without an entry it uses them."""
+    from render.blender.acgblend.settings import cloth_settings, frame_settings, resolve
+
+    plain = resolve({"cloth": {"stripes": [[0.0, (1, 0, 0)]], "sheen": 0.3}})
+    assert plain["cloth_looks"] == [] and cloth_settings(plain, 0) == plain["cloth"]
+    cfg = resolve({"cloth": {"stripes": [[0.0, (1, 0, 0)]], "sheen": 0.3},
+                   "cloth_looks": [{}, {"texture": "denim_fabric", "stripes": None}]})
+    assert cloth_settings(cfg, 0) == cfg["cloth"]
+    second = cloth_settings(cfg, 1)
+    assert second["texture"] == "denim_fabric" and second["stripes"] is None and second["sheen"] == 0.3
+    assert cloth_settings(cfg, 2) == cfg["cloth"]                      # past the end of the list
+    assert cfg["cloth"]["stripes"] is not None                         # the shared settings are untouched
+    assert frame_settings(cfg) != frame_settings(plain)                # rendered frames depend on it
+    try:
+        resolve({"cloth_looks": [{"colour": (1, 0, 0)}]})
+        raise AssertionError("a misspelt cloth setting must fail")
+    except KeyError:
+        pass
+    print("cloth looks ok")
+
+
 def test_files():
     rng = np.random.default_rng(0)
     with tempfile.TemporaryDirectory() as tmp:
@@ -153,4 +175,5 @@ if __name__ == "__main__":
     test_merge()
     test_stamp()
     test_shots()
+    test_cloth_looks()
     test_files()

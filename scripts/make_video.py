@@ -15,7 +15,8 @@ the shots can be checked in seconds, without rendering:
 
 Stages, spread over --gpus GPUs (one process per GPU at a time):
   1. render/reconstruct.py  the water surface of the timeline's frames (parameters: the scene's
-                            "surface" settings), in interleaved chunks
+                            "surface" settings), in interleaved chunks; skipped, with the next two,
+                            for a simulation without water
      render/whitewater.py   spray, foam and bubbles, if whitewater.enabled (sequential, one GPU)
      render/wetmaps.py      wet deck, tub and bodies, if wet.enabled (sequential, one GPU)
   2. Blender (render/blender/render.py), frames dealt round-robin
@@ -41,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from render.blender.acgblend.settings import resolve  # noqa: E402  (plain Python: no Blender needed)
 from acgsim.config import parse_frames  # noqa: E402
-from acgsim.export import frame_files, load_meta  # noqa: E402
+from acgsim.export import frame_files, load_meta, npz_shape  # noqa: E402
 from gpujobs import GpuPool, blender  # noqa: E402
 from render.edit import Edit, fade_seconds  # noqa: E402
 
@@ -55,10 +56,15 @@ def surface_flags(surface: dict) -> list:
     return flags
 
 
+def has_water(sim) -> bool:
+    """Whether any exported frame holds water particles (a scene of cloth and bodies has none)."""
+    return any(npz_shape(path, "fluid_x")[0] for path in frame_files(sim).values())
+
+
 def prepare(args, cfg, frames, pool):
     """Stage 1: water surfaces in chunks, whitewater and wet maps (sequential) next to them (none of it
-    for the particle view), and whatever was queued before (camera paths)."""
-    if cfg["view"] != "particles":
+    for the particle view or a scene without water), and whatever was queued before (camera paths)."""
+    if cfg["view"] != "particles" and has_water(args.sim):
         py, force = sys.executable, ["--force"] if args.force else []
         # sequential stages need every exported frame up to the last one; always all of them, so that
         # every video of a simulation (a preview, the final shots) uses the same whitewater and wet maps

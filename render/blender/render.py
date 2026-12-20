@@ -32,7 +32,7 @@ from acgblend.dynamic import ClothView, ParticleView, RigidViews, Rigging, Water
 from acgblend.lighting import setup_bloom, setup_caustics, setup_color, setup_cycles, setup_world  # noqa: E402
 from acgblend.materials import adjust_materials  # noqa: E402
 from acgblend.set_dressing import Props, add_floor, add_glass_tank, add_posts, add_strings  # noqa: E402
-from acgblend.settings import find_shot, frame_settings, parse_args, resolve  # noqa: E402
+from acgblend.settings import cloth_settings, find_shot, frame_settings, parse_args, resolve  # noqa: E402
 from acgblend.wet import WetView  # noqa: E402
 from acgsim.config import Stamp, digest, parse_frames  # noqa: E402
 from acgsim.export import frame_files, load_frame, load_meta  # noqa: E402
@@ -105,7 +105,8 @@ def main():
     particles = ParticleView(meta) if cfg["view"] == "particles" else None
     if not particles:
         water = WaterView(cfg, sim / args.mesh_dir)
-        cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cfg["cloth"], cm.get("pre_tension", 1.0))
+        cloths = [ClothView(ci, np.asarray(cm["triangles"], np.int32), x0, cloth_settings(cfg, ci),
+                            cm.get("pre_tension", 1.0))
                   for ci, (cm, x0) in enumerate(zip(meta["cloths"], cloth_rest_positions(meta, files)))]
         bodies = RigidViews(meta)
         whitewater = WhitewaterView(cfg, sim, sim / args.mesh_dir, meta["radius"])

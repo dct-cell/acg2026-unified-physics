@@ -7,7 +7,8 @@ from mathutils import Matrix, Vector
 from acgsim.export import load_frame, read_ply
 
 from .common import link, set_geometry
-from .materials import (bubble_material, cloth_material, foam_material, principled, speed_material, spray_material,
+from .materials import (bubble_material, cloth_material, foam_material, painted_wood, principled, speed_material,
+                        spray_material,
                         water_material)
 from .layout import POST_SIDE, post_positions
 from .set_dressing import import_model, rope_curve, rope_material
@@ -119,8 +120,21 @@ class RigidViews:
                 obj = link(bpy.data.objects.new(rm["name"], mesh))
                 if rm.get("material"):
                     m = rm["material"]
-                    mat = principled(rm["name"], color=tuple(m["color"]), roughness=m.get("roughness", 0.5),
-                                     metallic=m.get("metallic", 0.0), **m.get("inputs", {}))
+                    if m.get("texture"):  # painted wood: the texture's grain under the colour
+                        shift = np.random.default_rng(bi).uniform(0.0, 1.0, 3)  # another patch per body
+                        mat = painted_wood(rm["name"], m["texture"], tuple(m["color"]), grain=m.get("grain", 0.4),
+                                           uv_scale=m.get("uv_scale", 1.0), offset=shift,
+                                           roughness=m.get("roughness"), **m.get("inputs", {}))
+                    else:
+                        mat = principled(rm["name"], color=tuple(m["color"]), roughness=m.get("roughness", 0.5),
+                                         metallic=m.get("metallic", 0.0), **m.get("inputs", {}))
+                    if m.get("bevel"):    # worn edges catch the light; a perfect cube looks drawn
+                        bevel = obj.modifiers.new("Bevel", "BEVEL")
+                        bevel.width, bevel.segments = m["bevel"], 3
+                        bevel.limit_method, bevel.angle_limit = "ANGLE", 0.6
+                        bevel.harden_normals = True
+                        for poly in mesh.polygons:
+                            poly.use_smooth = True
                 else:
                     light = rm.get("density", 500) < 1000
                     mat = principled(rm["name"], color=(0.55, 0.36, 0.18) if light else (0.6, 0.6, 0.62),

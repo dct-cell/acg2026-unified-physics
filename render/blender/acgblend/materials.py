@@ -17,10 +17,11 @@ def principled(name, color=(0.8, 0.8, 0.8), roughness=0.5, metallic=0.0, **input
     return mat
 
 
-def textured(name, tex_dir, uv_scale=1.0, tint=None, roughness=None, box=False):
+def textured(name, tex_dir, uv_scale=1.0, tint=None, roughness=None, box=False, offset=(0.0, 0.0, 0.0)):
     """Principled BSDF fed by Poly Haven maps (diffuse / rough / normal) found in assets/textures/<tex_dir>.
 
-    box=True uses object-space box projection (no UVs needed, e.g. for posts).
+    box=True uses object-space box projection (no UVs needed, e.g. for posts); `offset` shifts the
+    texture (so that equal bodies do not all show the same patch of it).
     """
     mat = principled(name)
     nt = mat.node_tree
@@ -28,6 +29,7 @@ def textured(name, tex_dir, uv_scale=1.0, tint=None, roughness=None, box=False):
     coord = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
     mapping.inputs["Scale"].default_value = (uv_scale,) * 3
+    mapping.inputs["Location"].default_value = tuple(offset)
     nt.links.new(coord.outputs["Object" if box else "UV"], mapping.inputs["Vector"])
     d = ASSETS / "textures" / tex_dir
     files = {f.stem: f for f in d.iterdir()}
@@ -82,6 +84,26 @@ def add_translucency(mat, color, amount):
     nt.links.new(bsdf.outputs["BSDF"], mix.inputs[1])
     nt.links.new(trans.outputs["BSDF"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], nt.nodes["Material Output"].inputs["Surface"])
+
+
+def painted_wood(name, tex_dir, color, grain=0.4, uv_scale=1.0, offset=(0.0, 0.0, 0.0), roughness=None, **inputs):
+    """Paint over wood, for bodies: `color`, darkened by the wood texture's grain by the share `grain`
+    (0: opaque paint, 1: a stain that shows the wood fully). The texture is box-projected, so the body
+    needs no UVs; its relief stays in the normal map."""
+    mat = textured(name, tex_dir, uv_scale=uv_scale, roughness=roughness, box=True, offset=offset)
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    wood = bsdf.inputs["Base Color"].links[0].from_socket
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = grain
+    mix.inputs["A"].default_value = (*color, 1.0)
+    nt.links.new(wood, mix.inputs["B"])
+    nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    for key, value in inputs.items():
+        bsdf.inputs[key].default_value = value
+    return mat
 
 
 def cloth_material(c):

@@ -1,4 +1,6 @@
-"""Shared render looks (the Blender settings stored in Scene.render); scenes copy one and tweak it.
+"""Shared render looks (the Blender settings stored in Scene.render); scenes copy one and tweak it:
+the garden (backyard, balloon, sheets), the studio (dam break, buoyancy) and the morning floor (the
+toy scenes: knockdown, drape).
 
 Every key is documented in render/blender/acgblend/settings.py (DEFAULTS); the renderer rejects
 unknown keys.
@@ -33,6 +35,17 @@ _STUDIO = {
 }
 
 
+_MORNING = {
+    # a wooden floor indoors in the low sun of an early morning: the loft's soft light for the shadows,
+    # and a warm sun lamp from the front left (a sunrise HDRI turned everything red: its sun is at 8
+    # degrees, three times as red as blue)
+    "hdri": "photo_studio_loft_hall_2k.hdr", "hdri_strength": 0.4, "hdri_rotation": 0.0,
+    "sun": {"elevation": 14.0, "azimuth": 205.0, "strength": 7.0, "angle": 1.2, "color": (1.0, 0.80, 0.58)},
+    "exposure": 0.1, "look": "AgX - Base Contrast",
+    "floor": {"texture": "wood_floor_deck", "scale": 1.0, "size": 14.0},
+}
+
+
 def prop(name: str, x: float, y: float, turn: float = 0.0, lift: float = 0.0) -> dict:
     """A Poly Haven model (scripts/fetch_assets.py) standing on the deck at (x, y), turned about the
     vertical by `turn` degrees and raised by `lift` (for models whose origin is not at their base)."""
@@ -49,3 +62,10 @@ def garden(**overrides) -> dict:
 
 def studio(**overrides) -> dict:
     return deep_merge(_STUDIO, overrides, strict=False)
+
+
+def morning(**overrides) -> dict:
+    """The morning floor, with a crate and a plant behind the toys (out of their reach: props are not
+    simulated)."""
+    dressing = [prop("wooden_crate_01", -1.5, 1.3, 22.0), prop("potted_plant_04", 0.6, 1.7, 0.0)]
+    return deep_merge({**_MORNING, "props": dressing}, overrides, strict=False)

@@ -43,6 +43,9 @@ DEFAULTS = {
                                       # rubber's, and colour and translucency follow the local stretch
                                       # (acgblend/materials.py latex_material); the shell is "thickness"
                                       # thick throughout (acgblend/dynamic.py ClothView)
+    "cloth_looks": [],                # [{"cloth" settings}, ...]: per cloth, in the scene's order, what
+                                      # differs from "cloth" (a scene of several sheets: another fabric,
+                                      # a tint, no stripes); cloths past the end of the list use "cloth"
     "posts": [],                      # [[x, y, top_z], ...] wooden posts holding pinned corners
     "rigging": None,                  # {"offset", "rope", "ring"}: posts moved out by offset (m), the
                                       # corners hanging from them by ropes (radius) and steel rings
@@ -97,6 +100,7 @@ LIST_ITEMS = {  # keys the dicts of list settings accept
     "material_overrides": {"match", "hue_shift", "saturation", "value", "roughness", "coat", "coat_roughness"},
     "shots": {"name", "frames", "camera", "focus", "look", "transition"},
     "props": {"path", "matrix", "keys", "remove"},
+    "cloth_looks": set(DEFAULTS["cloth"]),
 }
 WATER_SHADOWS = ("clear", "tinted", "caustics")
 
@@ -178,6 +182,12 @@ def frame_settings(cfg: dict, shot: str = None) -> dict:
     own = find_shot(cfg, shot) if shot else {}
     return {**{k: v for k, v in cfg.items() if k not in NOT_IN_FRAMES},
             "shot": {"camera": own.get("camera"), "focus": own.get("focus")}}
+
+
+def cloth_settings(cfg: dict, index: int) -> dict:
+    """The "cloth" settings of the scene's cloth number `index`: its entry of "cloth_looks" over "cloth"."""
+    looks = cfg["cloth_looks"]
+    return deep_merge(cfg["cloth"], looks[index]) if index < len(looks) else cfg["cloth"]
 
 
 def find_shot(cfg: dict, name: str) -> dict:

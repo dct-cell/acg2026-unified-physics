@@ -102,7 +102,9 @@ class RigidBody:
     release_time: float = 0.0             # held in place (inverse mass 0) until this time, then it
                                           # starts with `velocity` / `angular_velocity` (a throw)
     material: Optional[dict] = None       # rendering only, for bodies without a model: {"color",
-                                          # "roughness", "metallic", "inputs": {Principled BSDF input: value}}
+                                          # "roughness", "metallic", "inputs": {Principled BSDF input: value},
+                                          # "texture": wood under the paint, "grain": how much of it shows
+                                          # (0 - 1), "uv_scale": its repeats per metre, "bevel": edge radius (m)}
     render_model: Optional[dict] = None   # {"path": glTF relative to repo, "matrix": 4x4 model->body frame}
     sharp: bool = False                   # pierces cloth: a triangle it penetrates is cut (a dart, a needle)
 
