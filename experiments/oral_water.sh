@@ -2,7 +2,7 @@
 # The talk's clip of water alone, and the particle view of the film's backyard shot.
 #
 # Water: scenes/wave.py, the benchmark's dam break (scenes/dam_break.py) without obstacles, in a glass
-# tank on the sunny deck, at quarter speed. Eight versions, to pick from: a thin sheet of water turns
+# tank in a dark studio, lit from behind, at quarter speed. Eight versions, to pick from: a thin sheet of water turns
 # into a lace of threads in a particle surface, and how much water ends up in such sheets depends on
 # the column (how hard the wave hits the far wall), the particle size, the water's cohesion and
 # viscosity, and on what the surface leaves out as drops. The table below varies one at a time

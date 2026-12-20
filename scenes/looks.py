@@ -1,6 +1,6 @@
 """Shared render looks (the Blender settings stored in Scene.render); scenes copy one and tweak it:
-the garden (backyard, balloon, sheets, wave), the studio (dam break, buoyancy) and the morning floor (the
-toy scenes: knockdown, drape).
+the garden (backyard, balloon, sheets), the studio (dam break, buoyancy), the morning floor (the toy
+scenes: knockdown, drape) and the dark studio lit from behind (wave).
 
 Every key is documented in render/blender/acgblend/settings.py (DEFAULTS); the renderer rejects
 unknown keys.
@@ -45,6 +45,16 @@ _MORNING = {
     "floor": {"texture": "wood_floor_deck", "scale": 1.0, "size": 14.0},
 }
 
+_BACKLIT = {
+    # a dark photo studio: its softboxes dimmed to a fill, and one lamp behind the glass tank, to the
+    # right, that shines through the water towards the camera (which looks along +y)
+    "hdri": "studio_small_03_2k.hdr", "hdri_strength": 0.25, "hdri_rotation": 0.0,
+    "sun": {"elevation": 32.0, "azimuth": 60.0, "strength": 5.0, "angle": 4.0, "color": (1.0, 0.97, 0.92)},
+    "exposure": 0.2, "look": "AgX - Medium High Contrast",
+    "floor": {"texture": "concrete_floor_02", "scale": 1.5, "size": 12.0, "z": -0.009},
+    "glass_tank": True,
+}
+
 
 def prop(name: str, x: float, y: float, turn: float = 0.0, lift: float = 0.0) -> dict:
     """A Poly Haven model (scripts/fetch_assets.py) standing on the deck at (x, y), turned about the
@@ -62,6 +72,10 @@ def garden(**overrides) -> dict:
 
 def studio(**overrides) -> dict:
     return deep_merge(_STUDIO, overrides, strict=False)
+
+
+def backlit(**overrides) -> dict:
+    return deep_merge(_BACKLIT, overrides, strict=False)
 
 
 def morning(**overrides) -> dict:
