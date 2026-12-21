@@ -15,6 +15,18 @@ are what decides how much of the water ends up like that, so that versions can b
                   0.1 and 6) or comes apart into drops (0);
   droplets        the surface leaves out particles with fewer neighbours than this, and the renderer
                   draws them as drops (the film's surfaces: 6, which takes out single threads only).
+
+How high the water climbs the far wall depends on the time step. A position-based fluid is only as
+incompressible as its iterations make it: with the usual substeps (a particle moves less than its
+radius in one) and 3 iterations, the column gives like a spring where it slams into the wall and
+throws a film of water up to three times its own height, the more the finer the particles (measured:
+2.2 column heights at 4 mm particles, 3.3 at 2.5 mm), and its front is at the wall a tenth early
+(0.37 s for the 0.6 x 0.4 m column; Martin and Moyce's experiments of 1952 give about 0.41 s). With
+twice the substeps the front arrives at 0.40 to 0.42 s and the water climbs 1.1 to 1.4 column heights
+(at 4 mm). Much smaller steps damp the wave instead (three times: 0.9 heights). So:
+  steps           substeps as a multiple of the usual number;
+  iterations      solver iterations per substep.
+experiments/wave_check.py measures a simulation's arrival time and climb.
 """
 
 import numpy as np
@@ -40,16 +52,19 @@ def shots(fps):
 
 
 def build(radius: float = 0.002, fps: int = 240, height: float = 0.4, length: float = 0.45,
-          cohesion: float = 0.1, xsph: float = 6.0, droplets: int = 6) -> Scene:
+          cohesion: float = 0.1, xsph: float = 6.0, droplets: int = 6, steps: float = 2.0,
+          iterations: int = 3) -> Scene:
     hx, hy, _ = HALF
     if not (0.0 < length < 2.0 * hx and height > 0.0):
         raise ValueError("the column has to fit in the tank")
+    if steps <= 0.0 or iterations < 1:
+        raise ValueError("steps and iterations have to be positive")
     speed = max(4.0, 2.4 * float(np.sqrt(9.81 * height)))   # the front of a dam break: 2 sqrt(g height)
     prm = SimParams(
         radius=radius,
         fps=fps,
-        substeps=substeps(radius, speed=speed, fps=fps),
-        iterations=3,
+        substeps=max(1, round(steps * substeps(radius, speed=speed, fps=fps))),
+        iterations=int(iterations),
         domain_min=(-hx - 0.02, -hy - 0.02, -0.05),
         domain_max=(hx + 0.02, hy + 0.02, 2.0),
         **{**STUDIO_WATER, "fluid_cohesion": cohesion, "xsph": xsph},

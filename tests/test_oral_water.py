@@ -33,21 +33,27 @@ def test_plan():
     commands = plan(GPUS="8")
     sims = [c for c in commands if "scripts/sim.py" in c]
     videos = [c for c in commands if "scripts/make_video.py" in c]
-    assert len(sims) == len(videos) == 8
-    assert [c[1] for c in sims] == [f"CUDA_VISIBLE_DEVICES={g}" for g in range(8)]      # one GPU each, at once
+    checks = [c for c in commands if "experiments/wave_check.py" in c]
+    assert len(sims) == len(videos) == len(checks) == 16
+    assert [c[1] for c in sims] == [f"CUDA_VISIBLE_DEVICES={g % 8}" for g in range(16)]
+    later = plan(GPUS="8", ONLY="wave_[i-p]")                                           # the smaller time steps
+    assert [c[1] for c in later if "scripts/sim.py" in c] == [f"CUDA_VISIBLE_DEVICES={g}" for g in range(8)]
+    assert not any("backyard" in " ".join(c) for c in later)
     accepted = set(inspect.signature(wave.build).parameters)
     names = []
     for cmd in sims:
         assert cmd[cmd.index("scripts/sim.py") + 1] == "scenes/wave.py" and cmd[cmd.index("--precision") + 1] == "f64"
         build = dict(kv.split("=", 1) for kv in cmd[cmd.index("--set") + 1:])
         assert set(build) <= accepted, f"{set(build) - accepted} are no arguments of scenes/wave.py"
+        assert "steps" in build, "the time step of a version is written out: the scene's default may change"
         frames = int(cmd[cmd.index("--frames") + 1])
         shot = parse_frames(wave.shots(240)[0]["frames"])
         assert max(shot) < frames and 6.0 <= len(shot) / 30.0 <= 8.0, "the shot fits the simulation and the slide"
         wave.build(**{k: float(v) if "." in v else int(v) for k, v in build.items()})   # the column fits the tank
         names.append(Path(cmd[cmd.index("--out") + 1]).name)
-    assert names == [f"wave_{c}" for c in "abcdefgh"]
+    assert names == [f"wave_{c}" for c in "abcdefghijklmnop"]
     assert [Path(c[c.index("--out") + 1]).name for c in videos] == names and not any("--look" in c for c in videos)
+    assert [Path(c[-1]).name for c in checks] == names
     assert any("particle view is left out" in " ".join(c) for c in commands)             # no backyard simulation named
 
     with tempfile.TemporaryDirectory() as sim:                                            # with one: its particle view
@@ -55,7 +61,7 @@ def test_plan():
         commands = plan(GPUS="8", BACKYARD_SIM=sim)
         videos = [c for c in commands if "scripts/make_video.py" in c]
         last = videos[-1]
-        assert len(videos) == 9 and last[last.index("scripts/make_video.py") + 1] == sim
+        assert len(videos) == 17 and last[last.index("scripts/make_video.py") + 1] == sim
         assert last[last.index("--look") + 1] == "experiments/looks/particles.json"
         assert last[last.index("--out") + 1] == "out/oral-water/clips/backyard_particles"
         only = plan(GPUS="8", BACKYARD_SIM=sim, ONLY="backyard_particles")
@@ -64,11 +70,12 @@ def test_plan():
     sims = [c for c in only if "scripts/sim.py" in c]
     assert len(sims) == 2 and all("radius=0.004" in c and "out/oral-water-x/" in c[c.index("--out") + 1] for c in sims)
     assert not any("backyard" in " ".join(c) for c in only)
-    print("plan ok: eight simulations at once, eight renders, the backyard's particle view when its simulation is named")
+    print("plan ok: sixteen versions, eight at once; the backyard's particle view when its simulation is named")
 
 
 def test_run():
-    """--run with stand-ins: all eight simulated at once, a failed one run again alone, the backyard last."""
+    """--run with stand-ins: eight simulated at once and each rendered once it is done, a failed one left
+    out and run again alone, the backyard last."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "experiments").mkdir()
@@ -89,18 +96,26 @@ def test_run():
                                   capture_output=True)
             return done, [line.split() for line in log.read_text().splitlines()] if log.exists() else []
 
-        done, events = run(STUB_FAIL="wave_c")
+        first = "wave_[a-h]|backyard"
+        done, events = run(ONLY=first, STUB_FAIL="wave_c", STUB_SLOW="wave_h")
         kinds = [e[0] for e in events]
-        assert done.returncode == 1 and kinds[:8] == ["start"] * 8 and "video" not in kinds, done.stderr
+        assert done.returncode == 1 and kinds[:8] == ["start"] * 8, done.stderr
+        assert "wave_c: the simulation failed" in done.stderr
+        assert [e[1] for e in events if e[0] == "video"] == [f"wave_{c}" for c in "abdefgh"] + ["backyard_particles"]
+        assert events.index(["video", "wave_a"]) < events.index(["end", "wave_h"]), "rendered while the last one still ran"
+        assert events.index(["end", "wave_h"]) < events.index(["video", "wave_h"])
         assert len(list((tmp / "out/oral-water").glob("*.sim.done"))) == 7
-        done, events = run()
+        done, events = run(ONLY=first)
         assert done.returncode == 0, done.stderr
         assert [e[1] for e in events if e[0] == "start"] == ["wave_c"]
         assert [e[1] for e in events if e[0] == "video"] == [f"wave_{c}" for c in "abcdefgh"] + ["backyard_particles"]
         assert len(list((tmp / "renders/oral_water").glob("*.mp4"))) == 9
+        done, events = run(ONLY="wave_[a-k]", GPUS="2", SIMS_PER_GPU="2")       # waves of four: 4, 4, 3
+        assert done.returncode == 0 and [e[0] for e in events].count("start") == 3, done.stderr   # i, j, k are new
+        assert [e[1] for e in events if e[0] == "video"] == [f"wave_{c}" for c in "abcdefghijk"]
         done, events = run(ONLY="backyard_particles", BACKYARD_SIM=str(tmp / "nowhere"))
         assert done.returncode == 0 and not events and "particle view is left out" in done.stdout
-    print("run ok: eight at once, the failed one again alone, then the backyard's particle view")
+    print("run ok: eight at once, each rendered when done, the failed one left out and run again alone, then the backyard")
 
 
 def test_build_and_step(arch="gpu"):
@@ -114,6 +129,8 @@ def test_build_and_step(arch="gpu"):
 
     scene = wave.build(radius=0.01, height=0.6, length=0.4)
     assert scene.fluid_blocks and not scene.cloths and not scene.rigids
+    usual = wave.build(radius=0.01, height=0.6, length=0.4, steps=1).params.substeps
+    assert scene.params.substeps == 2 * usual and wave.build(radius=0.01, steps=3, iterations=5).params.iterations == 5
     assert scene.render["glass_tank"] and scene.render["surface"]["ghosts"] == ["tank"]
     world = World(scene)
     for _ in range(int(0.3 * scene.params.fps)):

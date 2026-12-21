@@ -121,6 +121,7 @@ case "$1" in
         mkdir -p "$out" && echo '{}' > "$out/scene.json"
         echo "start $name $CUDA_VISIBLE_DEVICES" >> "$STUB_LOG"
         sleep 0.6
+        if [[ "$name" == "${STUB_SLOW:-}" ]]; then sleep 2; fi
         if [[ "$name" == "${STUB_FAIL:-}" ]]; then echo "fail $name" >> "$STUB_LOG"; exit 3; fi
         echo "end $name" >> "$STUB_LOG" ;;
     scripts/make_video.py)
