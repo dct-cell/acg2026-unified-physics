@@ -12,6 +12,8 @@ Pure Python (no NumPy or Taichi), so Blender's own Python can import it.
 import copy
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 
 
@@ -127,5 +129,10 @@ class Stamp:
         return self.path.exists() and json.loads(self.path.read_text()).get("hash") == self.hash
 
     def write(self) -> None:
+        """Whole at once: the workers of a render start together, and one that read the file while
+        another was still writing it found it empty."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"hash": self.hash, "params": self.params}, indent=1, default=str))
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.")
+        with os.fdopen(fd, "w") as fh:
+            fh.write(json.dumps({"hash": self.hash, "params": self.params}, indent=1, default=str))
+        os.replace(tmp, self.path)
