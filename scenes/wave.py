@@ -26,6 +26,9 @@ twice the substeps the front arrives at 0.40 to 0.42 s and the water climbs 1.1 
 (at 4 mm). Much smaller steps damp the wave instead (three times: 0.9 heights). So:
   steps           substeps as a multiple of the usual number;
   iterations      solver iterations per substep.
+Finer particles need more: at 2 mm (the server's runs, experiments/oral_water.sh) twice the substeps
+still give 2.2 heights after 0.37 s, three times 1.43 heights after 0.39 s (the version shown in the
+talk, and the default here) and four times 1.09 heights after 0.42 s.
 experiments/wave_check.py measures a simulation's arrival time and climb.
 """
 
@@ -52,7 +55,7 @@ def shots(fps):
 
 
 def build(radius: float = 0.002, fps: int = 240, height: float = 0.4, length: float = 0.45,
-          cohesion: float = 0.1, xsph: float = 6.0, droplets: int = 6, steps: float = 2.0,
+          cohesion: float = 0.1, xsph: float = 6.0, droplets: int = 6, steps: float = 3.0,
           iterations: int = 3) -> Scene:
     hx, hy, _ = HALF
     if not (0.0 < length < 2.0 * hx and height > 0.0):

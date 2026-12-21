@@ -130,7 +130,7 @@ def test_build_and_step(arch="gpu"):
     scene = wave.build(radius=0.01, height=0.6, length=0.4)
     assert scene.fluid_blocks and not scene.cloths and not scene.rigids
     usual = wave.build(radius=0.01, height=0.6, length=0.4, steps=1).params.substeps
-    assert scene.params.substeps == 2 * usual and wave.build(radius=0.01, steps=3, iterations=5).params.iterations == 5
+    assert scene.params.substeps == 3 * usual and wave.build(radius=0.01, steps=2, iterations=5).params.iterations == 5
     assert scene.render["glass_tank"] and scene.render["surface"]["ghosts"] == ["tank"]
     world = World(scene)
     for _ in range(int(0.3 * scene.params.fps)):
