@@ -1,0 +1,29 @@
+[
+ {
+  "kind": "stages_backyard",
+  "arch": "metal",
+  "radius": 0.0045,
+  "backend": "metal",
+  "scene": "backyard",
+  "particles": 41599,
+  "substeps": 16,
+  "iterations": 2,
+  "warmup_frames": 330,
+  "fps": 60,
+  "frames": 30,
+  "ms_per_frame": 95.32354166666667,
+  "particles_end": 42382,
+  "stages_ms_per_frame": {
+   "neighbour grid": 6.195595736304919,
+   "contacts": 12.44482441979926,
+   "colliders": 7.4839630561958375,
+   "fluid density": 21.809181015123613,
+   "cloth": 9.325509536817359,
+   "cloth triangle contact": 13.872032886138186,
+   "shape matching": 7.75261381349992,
+   "velocity update": 9.30576958732369
+  },
+  "load_before": 1.35,
+  "seconds": 14.5
+ }
+]

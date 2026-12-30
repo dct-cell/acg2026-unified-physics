@@ -1,0 +1,29 @@
+[
+ {
+  "kind": "stages_backyard",
+  "arch": "cuda",
+  "radius": 0.0045,
+  "backend": "cuda",
+  "scene": "backyard",
+  "particles": 41599,
+  "substeps": 16,
+  "iterations": 2,
+  "warmup_frames": 330,
+  "fps": 60,
+  "frames": 30,
+  "ms_per_frame": 51.65026643333333,
+  "particles_end": 42382,
+  "stages_ms_per_frame": {
+   "neighbour grid": 6.025245537360509,
+   "contacts": 5.828640796244144,
+   "colliders": 2.4390184010068574,
+   "fluid density": 10.371288967629274,
+   "cloth": 5.482623726129532,
+   "cloth triangle contact": 6.4081308742364245,
+   "shape matching": 2.880257988969485,
+   "velocity update": 6.84053370108207
+  },
+  "load_before": 1.48,
+  "seconds": 25.9
+ }
+]

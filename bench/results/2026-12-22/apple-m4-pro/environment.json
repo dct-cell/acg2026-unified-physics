@@ -1,0 +1,26 @@
+{
+ "commit": "29f50ade40f31d83dce7ff2bf89aa44187a11daa",
+ "utc": "2026-12-21T18:32:27.327284+00:00",
+ "backend": "metal",
+ "gpu": "Apple M4 Pro",
+ "cpu": "Apple M4 Pro",
+ "threads": 14,
+ "logical_cpus": 14,
+ "cpu_quota": null,
+ "load_average": [
+  3.7587890625,
+  4.73583984375,
+  4.6015625
+ ],
+ "python": "3.12.15",
+ "platform": "macOS-27.2.1-arm64-arm-64bit",
+ "precision": "f32",
+ "batches": 5,
+ "frames_per_batch": 3,
+ "quick": false,
+ "deps": {
+  "taichi": "1.7.4",
+  "numpy": "2.5.5"
+ },
+ "script_sha256": "78feefdb3fe6af17c2cd8a42a26b35e015b463bba8dd16c091906744e955aa7a"
+}

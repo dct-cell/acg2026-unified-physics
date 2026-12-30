@@ -1,0 +1,317 @@
+[
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 4000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 0.1595375,
+  "batches_ms": [
+   0.4837375,
+   0.1584834,
+   0.1595375,
+   0.16475,
+   0.1562417
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 29.88,
+  "matched_brute": true,
+  "load_before": 3.49,
+  "seconds": 0.3
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 4000,
+  "backend": "metal",
+  "method": "brute",
+  "ms": 0.12675419999999998,
+  "batches_ms": [
+   0.4365292,
+   0.3726,
+   0.12675419999999998,
+   0.1148792,
+   0.11795
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 29.88,
+  "matched_brute": true,
+  "load_before": 3.49,
+  "seconds": 0.3
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 8000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 0.1958459,
+  "batches_ms": [
+   0.6448375,
+   0.2187667,
+   0.1932209,
+   0.1940375,
+   0.1958459
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.09,
+  "matched_brute": true,
+  "load_before": 3.48,
+  "seconds": 0.3
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 8000,
+  "backend": "metal",
+  "method": "brute",
+  "ms": 0.25545829999999997,
+  "batches_ms": [
+   0.500225,
+   0.3706083,
+   0.25545829999999997,
+   0.24841670000000002,
+   0.2491334
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.09,
+  "matched_brute": true,
+  "load_before": 3.48,
+  "seconds": 0.3
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 16000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 0.2827375,
+  "batches_ms": [
+   0.3010208,
+   0.2827375,
+   0.2817625,
+   0.2787416,
+   0.2902666
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.59825,
+  "matched_brute": true,
+  "load_before": 3.18,
+  "seconds": 0.4
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 16000,
+  "backend": "metal",
+  "method": "brute",
+  "ms": 0.7880083,
+  "batches_ms": [
+   0.83245,
+   0.8055,
+   0.7880083,
+   0.7856083,
+   0.7838208000000001
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.59825,
+  "matched_brute": true,
+  "load_before": 3.18,
+  "seconds": 0.4
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 32000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 0.4887083,
+  "batches_ms": [
+   0.4927959,
+   0.5022542,
+   0.4860083,
+   0.484025,
+   0.4887083
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.2125625,
+  "matched_brute": true,
+  "load_before": 2.69,
+  "seconds": 0.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 32000,
+  "backend": "metal",
+  "method": "brute",
+  "ms": 2.7578167000000002,
+  "batches_ms": [
+   2.7570125,
+   2.7587834,
+   2.7601917,
+   2.7578167000000002,
+   2.7545541
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.2125625,
+  "matched_brute": true,
+  "load_before": 2.69,
+  "seconds": 0.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 64000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 1.0403625,
+  "batches_ms": [
+   1.0451333,
+   1.0448084,
+   1.0376375,
+   1.0370917,
+   1.0403625
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.69790625,
+  "matched_brute": true,
+  "load_before": 2.36,
+  "seconds": 1.0
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 64000,
+  "backend": "metal",
+  "method": "brute",
+  "ms": 10.7328417,
+  "batches_ms": [
+   10.7328417,
+   10.766629199999999,
+   10.7319167,
+   10.7351292,
+   10.7300125
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.69790625,
+  "matched_brute": true,
+  "load_before": 2.36,
+  "seconds": 1.0
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 128000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 2.1502082999999996,
+  "batches_ms": [
+   2.0762792,
+   2.0833458,
+   2.1502082999999996,
+   2.3669166,
+   2.346475
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.0663125,
+  "matched_brute": true,
+  "load_before": 2.39,
+  "seconds": 2.7
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 128000,
+  "backend": "metal",
+  "method": "brute",
+  "ms": 42.5210625,
+  "batches_ms": [
+   41.4730083,
+   42.5210625,
+   43.3306458,
+   42.3263417,
+   44.7076792
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.0663125,
+  "matched_brute": true,
+  "load_before": 2.39,
+  "seconds": 2.7
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 256000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 4.2317333,
+  "batches_ms": [
+   4.2317333,
+   4.2347959,
+   4.227029099999999,
+   4.2335625,
+   4.2295625
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.312609375,
+  "matched_brute": null,
+  "load_before": 2.17,
+  "seconds": 0.6
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 512000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 10.3768,
+  "batches_ms": [
+   10.384908300000001,
+   10.415370800000002,
+   10.3768,
+   10.375645800000001,
+   10.3726208
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.568203125,
+  "matched_brute": null,
+  "load_before": 2.07,
+  "seconds": 0.9
+ },
+ {
+  "kind": "neighbours",
+  "arch": "metal",
+  "n": 1000000,
+  "backend": "metal",
+  "method": "grid",
+  "ms": 30.970604100000003,
+  "batches_ms": [
+   30.9620584,
+   30.9730583,
+   30.98205,
+   30.970604100000003,
+   30.9588125
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.759462,
+  "matched_brute": null,
+  "load_before": 1.84,
+  "seconds": 2.0
+ }
+]

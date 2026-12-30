@@ -1,0 +1,317 @@
+[
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 4000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 0.1855598,
+  "batches_ms": [
+   0.19014520000000001,
+   0.1855598,
+   0.184256,
+   0.1856197,
+   0.1839148
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 29.88,
+  "matched_brute": true,
+  "load_before": 1.63,
+  "seconds": 2.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 4000,
+  "backend": "cuda",
+  "method": "brute",
+  "ms": 0.1397986,
+  "batches_ms": [
+   0.1397986,
+   0.140023,
+   0.13962929999999998,
+   0.1398007,
+   0.139624
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 29.88,
+  "matched_brute": true,
+  "load_before": 1.63,
+  "seconds": 2.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 8000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 0.2123775,
+  "batches_ms": [
+   0.2179635,
+   0.2123775,
+   0.2126265,
+   0.2118965,
+   0.211634
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.09,
+  "matched_brute": true,
+  "load_before": 1.45,
+  "seconds": 2.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 8000,
+  "backend": "cuda",
+  "method": "brute",
+  "ms": 0.2753073,
+  "batches_ms": [
+   0.2753215,
+   0.2755315,
+   0.2753073,
+   0.27527690000000005,
+   0.27514940000000004
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.09,
+  "matched_brute": true,
+  "load_before": 1.45,
+  "seconds": 2.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 16000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 0.2978185,
+  "batches_ms": [
+   0.3034815,
+   0.2978185,
+   0.29734679999999997,
+   0.2980679,
+   0.29727990000000004
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.59825,
+  "matched_brute": true,
+  "load_before": 1.42,
+  "seconds": 2.6
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 16000,
+  "backend": "cuda",
+  "method": "brute",
+  "ms": 0.6814499,
+  "batches_ms": [
+   0.6828375999999999,
+   0.6814499,
+   0.6828413000000001,
+   0.6809948,
+   0.6813158
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 31.59825,
+  "matched_brute": true,
+  "load_before": 1.42,
+  "seconds": 2.6
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 32000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 0.3898391,
+  "batches_ms": [
+   0.3939917,
+   0.3891753,
+   0.3898391,
+   0.3898602,
+   0.38909459999999996
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.2125625,
+  "matched_brute": true,
+  "load_before": 1.2,
+  "seconds": 2.9
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 32000,
+  "backend": "cuda",
+  "method": "brute",
+  "ms": 1.4730314,
+  "batches_ms": [
+   1.4733836999999999,
+   1.4730314,
+   1.4727458999999998,
+   1.4729078,
+   1.4730394
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.2125625,
+  "matched_brute": true,
+  "load_before": 1.2,
+  "seconds": 2.9
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 64000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 0.5631325,
+  "batches_ms": [
+   0.5703286999999999,
+   0.565991,
+   0.5631325,
+   0.5628988,
+   0.5618093000000001
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.69790625,
+  "matched_brute": true,
+  "load_before": 1.14,
+  "seconds": 2.7
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 64000,
+  "backend": "cuda",
+  "method": "brute",
+  "ms": 5.1035823,
+  "batches_ms": [
+   5.1035823,
+   5.1020605,
+   5.1479383,
+   5.1469897,
+   4.8467094
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 32.69790625,
+  "matched_brute": true,
+  "load_before": 1.14,
+  "seconds": 2.7
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 128000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 0.7412525999999999,
+  "batches_ms": [
+   0.9102081,
+   0.7457938000000001,
+   0.7378467,
+   0.7412525999999999,
+   0.739625
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.0663125,
+  "matched_brute": true,
+  "load_before": 1.05,
+  "seconds": 4.6
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 128000,
+  "backend": "cuda",
+  "method": "brute",
+  "ms": 15.513338800000001,
+  "batches_ms": [
+   16.8984905,
+   15.4586854,
+   15.513338800000001,
+   15.5132075,
+   15.5248073
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.0663125,
+  "matched_brute": true,
+  "load_before": 1.05,
+  "seconds": 4.6
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 256000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 1.4923817,
+  "batches_ms": [
+   1.4980064,
+   1.485483,
+   1.4982301,
+   1.4872622,
+   1.4923817
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.312609375,
+  "matched_brute": null,
+  "load_before": 0.95,
+  "seconds": 3.8
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 512000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 2.7537008,
+  "batches_ms": [
+   2.7794142,
+   2.7575271,
+   2.7534255,
+   2.7502573999999997,
+   2.7537008
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.568203125,
+  "matched_brute": null,
+  "load_before": 0.95,
+  "seconds": 3.5
+ },
+ {
+  "kind": "neighbours",
+  "arch": "cuda",
+  "n": 1000000,
+  "backend": "cuda",
+  "method": "grid",
+  "ms": 4.318819400000001,
+  "batches_ms": [
+   5.2967236,
+   5.1440269,
+   4.3098779,
+   4.3185663,
+   4.318819400000001
+  ],
+  "iterations_per_batch": 10,
+  "warmup_iterations": 3,
+  "mean_neighbours": 33.759462,
+  "matched_brute": null,
+  "load_before": 0.96,
+  "seconds": 3.8
+ }
+]
