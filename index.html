@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unified Particle Simulation</title>
+<meta name="description" content="One GPU particle solver for water, cloth and rigid bodies, with two-way coupling between all of them.">
+<meta property="og:title" content="Unified Particle Simulation">
+<meta property="og:description" content="One GPU particle solver for water, cloth and rigid bodies.">
+<meta property="og:image" content="https://dct-cell.github.io/acg2026-unified-physics/media/film.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%231F6AA5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Unified Particle Simulation</h1>
+  <p class="lead">One GPU particle solver for water, cloth and rigid bodies, with two-way coupling between all of them.</p>
+  <nav>
+    <a href="#water-garden">Water Garden</a>
+    <a href="#scenes">Scenes</a>
+    <a href="#method">Method</a>
+    <a href="https://github.com/dct-cell/acg2026-unified-physics">Code on GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="film" aria-label="Film">
+  <video controls playsinline preload="none" poster="media/film.jpg" src="media/film.mp4" data-name="the film"></video>
+  <p>Film, 45 seconds. Simulated by the solver, rendered with Blender Cycles. <a href="media/film.mp4">Open the video file</a></p>
+</section>
+
+<section id="water-garden">
+  <h2>Water Garden</h2>
+  <p>An interactive demo. Pour water into a hammock, drop ducks, cut the cloth. The solver runs live on your GPU.</p>
+  <div class="garden">
+    <video controls playsinline preload="none" poster="media/water-garden.jpg" src="media/water-garden.mp4" data-name="the Water Garden recording"></video>
+    <table>
+      <caption>Controls</caption>
+      <tr><td><kbd>O</kbd></td><td>Pour water, and drag the can to move it</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Drop a duck</td></tr>
+      <tr><td><kbd>B</kbd></td><td>Throw a ball of water</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Cut the cloth</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Release a corner</td></tr>
+      <tr><td><kbd>V</kbd></td><td>Show the particles</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Reset</td></tr>
+    </table>
+  </div>
+  <h3>Run it on your computer</h3>
+  <p>You need macOS or Linux and <a href="https://docs.astral.sh/uv/">uv</a>.</p>
+  <pre tabindex="0"><code>git clone https://github.com/dct-cell/acg2026-unified-physics.git &amp;&amp; cd acg2026-unified-physics
+uv sync --frozen --extra play --python 3.12
+.venv/bin/python scripts/fetch_assets.py --play
+.venv/bin/python scripts/play.py --english</code></pre>
+</section>
+
+<section id="scenes">
+  <h2>Scenes</h2>
+  <div class="grid">
+    <figure><video controls playsinline preload="none" poster="media/backyard.jpg" src="media/backyard.mp4" data-name="Backyard"></video><figcaption><b>Backyard</b> Water, cloth and rigid bodies</figcaption></figure>
+    <figure><video controls playsinline preload="none" poster="media/blocks.jpg" src="media/blocks.mp4" data-name="Blocks"></video><figcaption><b>Blocks</b> Rigid bodies against rigid bodies</figcaption></figure>
+    <figure><video controls playsinline preload="none" poster="media/buoyancy.jpg" src="media/buoyancy.mp4" data-name="Buoyancy"></video><figcaption><b>Buoyancy</b> Water and rigid bodies</figcaption></figure>
+    <figure><video controls playsinline preload="none" poster="media/drape.jpg" src="media/drape.mp4" data-name="Drape"></video><figcaption><b>Drape</b> Cloth over rigid bodies</figcaption></figure>
+    <figure><video controls playsinline preload="none" poster="media/sheets.jpg" src="media/sheets.mp4" data-name="Sheets"></video><figcaption><b>Sheets</b> Cloth against cloth</figcaption></figure>
+    <figure><video controls playsinline preload="none" poster="media/balloon.jpg" src="media/balloon.mp4" data-name="Water balloon"></video><figcaption><b>Water balloon</b> A dart, a thin shell and water</figcaption></figure>
+  </div>
+</section>
+
+<section id="method">
+  <h2>Method</h2>
+  <dl>
+    <dt class="water">Water</dt><dd>Position Based Fluids keep the density constant.</dd>
+    <dt class="cloth">Cloth</dt><dd>XPBD keeps the edge lengths. Water, rigid bodies and other cloth collide with its triangles.</dd>
+    <dt class="rigid">Rigid bodies</dt><dd>Shape matching finds one position and one rotation for every body.</dd>
+  </dl>
+  <p>All materials are particles in one loop on the GPU. Every contact corrects both sides.</p>
+</section>
+</main>
+
+<footer>
+  <p>Advanced Computer Graphics 2026, Topic 3: Physical Simulation. Built with <a href="https://www.taichi-lang.org/">Taichi</a> and <a href="https://www.blender.org/">Blender</a>. Models, textures and skies: <a href="https://polyhaven.com/">Poly Haven</a> (CC0).</p>
+</footer>
+<script src="player.js"></script>
+</body>
+</html>

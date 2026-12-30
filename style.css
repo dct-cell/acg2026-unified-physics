@@ -1,0 +1,53 @@
+@font-face { font-family: "Source Sans 3"; src: url("fonts/SourceSans3.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
+:root { --navy: #14304f; --text: #1f2933; --quiet: #55616d; --line: #d9dfe5; --water: #1f6aa5; --cloth: #b83227; --rigid: #c08a12; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #fff; color: var(--text); font: 400 19px/1.5 "Source Sans 3", "Helvetica Neue", Arial, sans-serif; }
+header, main, footer { width: min(1120px, 100% - 48px); margin-inline: auto; }
+header { padding: 56px 0 28px; }
+h1, h2, h3 { color: var(--navy); line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(36px, 5.4vw, 58px); font-weight: 700; letter-spacing: -0.015em; }
+h2 { font-size: 34px; font-weight: 700; }
+h3 { font-size: 22px; font-weight: 600; margin-top: 32px; }
+p { margin: 10px 0 0; max-width: 70ch; }
+.lead { font-size: 23px; color: var(--quiet); line-height: 1.4; }
+a { color: var(--water); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, pre:focus-visible, video:focus-visible { outline: 3px solid var(--water); outline-offset: 3px; }
+nav { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-top: 20px; }
+nav a { font-weight: 600; padding: 4px 0; }
+section { margin-bottom: 72px; scroll-margin-top: 24px; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0d1a28; }
+.film p, figcaption { color: var(--quiet); font-size: 17px; }
+.film p { max-width: none; }
+.garden { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 36px; align-items: start; margin-top: 24px; }
+table { border-collapse: collapse; width: 100%; }
+caption { text-align: left; color: var(--navy); font-weight: 600; font-size: 22px; padding-bottom: 6px; }
+td { padding: 8px 0; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.35; }
+td:first-child { width: 48px; }
+kbd { font: inherit; font-weight: 700; color: var(--navy); }
+pre { margin: 14px 0 0; padding: 18px 20px; background: #f3f6f9; overflow-x: auto; font: 15px/1.7 ui-monospace, Menlo, Consolas, monospace; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 24px; margin-top: 24px; }
+figure { margin: 0; }
+figcaption { margin-top: 8px; line-height: 1.35; }
+figcaption b { display: block; color: var(--navy); font-size: 19px; font-weight: 600; }
+dl { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px 24px; margin: 20px 0 0; }
+dt { font-weight: 700; }
+dd { margin: 0; }
+.water { color: var(--water); } .cloth { color: var(--cloth); } .rigid { color: #946704; }
+footer { border-top: 1px solid var(--line); padding: 20px 0 48px; color: var(--quiet); font-size: 16px; }
+footer p { max-width: none; margin: 0; }
+@media (max-width: 860px) { .garden { grid-template-columns: minmax(0, 1fr); gap: 24px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  body { font-size: 18px; } header, main, footer { width: calc(100% - 32px); } header { padding-top: 36px; } .lead { font-size: 20px; }
+  section { margin-bottom: 56px; } .grid, dl { grid-template-columns: minmax(0, 1fr); } dl { gap: 2px; } dd { margin-bottom: 12px; } pre { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.frame { position: relative; }
+.frame button { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: none; cursor: pointer; }
+.frame button::before { content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); }
+.frame button::after { content: ""; position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -7px; border: solid transparent; border-width: 12px 0 12px 20px; border-left-color: var(--navy); }
+.frame button:hover::before { background: #fff; }
+.frame button:focus-visible { outline: 3px solid var(--water); outline-offset: 3px; }
+.grid .frame button::before { left: 12px; top: auto; bottom: 12px; width: 44px; height: 44px; margin: 0; }
+.grid .frame button::after { left: 28px; top: auto; bottom: 25px; margin: 0; border-width: 9px 0 9px 15px; }
